@@ -21,6 +21,7 @@
 :root { --paper: #f3ecdc; --card: #f7f1e3; --ink: #2a2520; --blue: #1f3a6e; --mute: #7a6f60; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
 html, body { height: 100%; }
+html { overscroll-behavior-y: none; }   /* ブラウザの引っぱり更新を止め、アプリの「引っぱって更新」を使う */
 body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 'Yu Mincho', serif; background: var(--paper); color: var(--ink);
   user-select: none; -webkit-user-select: none; -webkit-font-smoothing: antialiased; overflow-x: hidden;
   font-variant-numeric: lining-nums; }   /* Cormorant Garamondの数字は既定で下がる形（1がıに見える）ので、高さのそろった数字にする */
@@ -126,6 +127,12 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .day.future { border-style: dashed; color: var(--mute); }
 .week.mini { gap: 6px; margin: 4px 0; } .week.mini .day { aspect-ratio: auto; height: 14px; border-width: 1px; }
 .lead.small { font-size: 19px; margin-top: 12px; }
+/* 小さく添える日本語（LOGの画面・2026-11-29 本人「英語過ぎて意味がわからない。小さく日本語を添えて」） */
+.ja { display: block; font-family: 'Shippori Mincho', serif; font-style: normal; font-weight: 500; font-size: 11px; letter-spacing: .04em; color: var(--mute); margin-top: 3px; line-height: 1.5; text-transform: none; }
+.stat.ok .ja { color: var(--card); opacity: .8; }
+.week.jaw { margin: 2px 0 0; } .week.jaw span { flex: 1; text-align: center; font-family: 'Shippori Mincho', serif; font-size: 10px; color: var(--mute); }
+.btn .ja { font-size: 10px; margin-top: 1px; letter-spacing: .04em; }
+.btn.ja2 { flex-direction: column; display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
 .stats.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0; }
 .stats.grid .stat .n { font-size: 34px; }
 
@@ -290,6 +297,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (sync.busy) return 'Saving to Google…';
     if (sync.err) return 'Not saved yet (' + sync.err + ').';
     return sync.at ? 'Saved to Google · ' + en(ymd(sync.at)) + ' ' + String(sync.at.getHours()).padStart(2, '0') + ':' + String(sync.at.getMinutes()).padStart(2, '0') : 'Not saved yet.';
+  }
+  function syncJa() {
+    if (sync.busy) return 'Googleに保存しています';
+    if (sync.err) return sync.err === 'offline' ? 'まだ保存していません（電波が無い）。つながったら自動で送ります' : 'まだ保存していません（' + esc(sync.err) + '）';
+    return sync.at ? 'Googleに保存しました（' + (sync.at.getMonth() + 1) + '月' + sync.at.getDate() + '日 ' + String(sync.at.getHours()).padStart(2, '0') + ':' + String(sync.at.getMinutes()).padStart(2, '0') + '）' : 'まだ保存していません';
   }
   function share() { return { cards: S.cards, log: S.log, flags: S.flags, mine: S.mine, minedel: S.minedel }; }
   // 記録を合わせる（GASの mergeState_ と同じ決まり）
@@ -517,18 +529,20 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const wordIds = {}; WORDS.forEach(w => { wordIds[w.id] = 1; });
     const learned = Object.keys(S.cards).filter(id => !wordIds[id]).length, nWords = Object.keys(S.cards).filter(id => wordIds[id]).length;
     const fix = allCards().filter(c => isFlag(c.id) && !isWord(c)).length, pics = WORDS.filter(c => isFlag(c.id) && !c.img).length;
-    let h = header(null) + '<div class="card"><div class="ans-label first">THIS WEEK</div>' +
+    const ja = s => '<span class="ja">' + s + '</span>';
+    let h = header(null) + '<div class="card"><div class="ans-label first">THIS WEEK' + ja('今週（青＝復習した日）') + '</div>' +
       '<div class="week">' + thisWeek.map(d => cell(d, true)).join('') + '</div>' +
-      '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' this week.</div>' +
-      '<div class="ans-label">EARLIER</div>' + [1, 2, 3].map(i => '<div class="week mini">' + week(i).map(d => cell(d, false)).join('') + '</div>').join('') +
+      '<div class="week jaw">' + ['月', '火', '水', '木', '金', '土', '日'].map(d => '<span>' + d + '</span>').join('') + '</div>' +
+      '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' this week.' + ja('今週は' + nDays + '日、復習しました') + '</div>' +
+      '<div class="ans-label">EARLIER' + ja('その前の3週間') + '</div>' + [1, 2, 3].map(i => '<div class="week mini">' + week(i).map(d => cell(d, false)).join('') + '</div>').join('') +
       '</div><div class="stats grid">' +
-      '<div class="stat"><div class="n">' + learned + '</div><div class="l">CARDS LEARNED</div></div>' +
-      '<div class="stat"><div class="n">' + weekLog.length + '</div><div class="l">REVIEWS THIS WEEK</div></div>' +
-      '<div class="stat"><div class="n">' + okRate + '</div><div class="l">FIRST-TRY RECALL</div></div>' +
-      '<div class="stat"><div class="n">' + fix + '</div><div class="l">MARKED TO FIX</div></div>' +
-      (WORDS.length ? '<div class="stat"><div class="n">' + nWords + '</div><div class="l">WORDS</div></div>' +
-        '<div class="stat"><div class="n">' + pics + '</div><div class="l">PICTURES WANTED</div></div>' : '') + '</div>' +
-      (SAMPLE ? '' : '<div class="sync"><span>' + esc(syncText()) + '</span><button class="btn small" data-act="sync">SYNC NOW</button></div>') +
+      '<div class="stat"><div class="n">' + learned + '</div><div class="l">CARDS LEARNED' + ja('覚え始めたカード') + '</div></div>' +
+      '<div class="stat"><div class="n">' + weekLog.length + '</div><div class="l">REVIEWS THIS WEEK' + ja('今週の復習の回数') + '</div></div>' +
+      '<div class="stat"><div class="n">' + okRate + '</div><div class="l">FIRST-TRY RECALL' + ja('1回目で思い出せた割合（今週）') + '</div></div>' +
+      '<div class="stat"><div class="n">' + fix + '</div><div class="l">MARKED TO FIX' + ja('直す印をつけたカード') + '</div></div>' +
+      (WORDS.length ? '<div class="stat"><div class="n">' + nWords + '</div><div class="l">WORDS' + ja('覚え始めた英単語') + '</div></div>' +
+        '<div class="stat"><div class="n">' + pics + '</div><div class="l">PICTURES WANTED' + ja('絵が欲しい英単語') + '</div></div>' : '') + '</div>' +
+      (SAMPLE ? '' : '<div class="sync"><span>' + esc(syncText()) + ja(syncJa()) + '</span><button class="btn small ja2" data-act="sync">SYNC NOW' + ja('今すぐ保存') + '</button></div>') +
       '<div class="grow"></div>' + footer;
     app.innerHTML = h;
   }
@@ -645,7 +659,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       else if (act === 'flag') { setFlag(id, !isFlag(id)); save(); queuePush(); document.getElementById('list').innerHTML = listHtml(); return; }
       else if (act === 'del') { if (!confirm('Delete this card?')) return; delete S.mine[id]; S.minedel[id] = Date.now(); delete S.cards[id]; delete S.flags[id]; save(); queuePush(); openId = null; }
       else if (act === 'read') { view = { ep: +b.dataset.ep }; }
-      else if (act === 'back') { view = null; }
+      else if (act === 'back') { if (history.state && history.state.lf && history.state.v) { history.back(); return; } view = null; }
       else if (act === 'add') { view = { add: true }; }
       else if (act === 'save') {
         const g = id2 => document.getElementById(id2).value.trim();
@@ -667,6 +681,62 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     else if (act === 'nextday') { S.sim = (S.sim || 0) + 1; save(); shown = false; }
     else if (act === 'reset') { if (confirm('Erase the sample records and start over?')) { localStorage.removeItem(KEY); S = load(); seedWords(); shown = false; } }
     render();
+  });
+
+  // ---- 戻る（端末の「戻る」・2026-11-29）----
+  // 画面（タブ・回を読む・カードを足す・開いたカード）が変わるたびに履歴を1つ積む。
+  // 「戻る」で1つ前の画面へ。最初の画面（TODAY）で押すと普通にアプリを閉じる
+  function navKey() { return { lf: 1, tab: tab, v: view ? (view.ep || (view.add ? 'add' : null)) : null, o: tab === 'cards' ? openId : null }; }
+  function same(a, b) { return a && b && a.tab === b.tab && a.v === b.v && a.o === b.o; }
+  function syncNav() { const k = navKey(); if (!same(k, history.state)) history.pushState(k, ''); }
+  history.replaceState(navKey(), '');
+  app.addEventListener('click', () => setTimeout(syncNav, 0));
+  window.addEventListener('popstate', e => {
+    const s = e.state; if (!s || !s.lf) return;
+    tab = s.tab; view = s.v === 'add' ? { add: true } : s.v ? { ep: s.v } : null; openId = s.o || null;
+    render(); window.scrollTo(0, 0);
+  });
+
+  // ---- 引っぱって更新（2026-11-29）＝たまった記録を送ってから、アプリの新しい版とカードを取り直す ----
+// 引っぱって更新（2026-11-29 本人「スマホの『戻る』と『更新』の操作を設定して」）
+// いちばん上で指を下へ引くと「離すと更新」→離すと onRefresh()。入力欄の上・2本指・横スワイプでは動かない。
+// ブラウザ自身の引っぱり更新とぶつからないよう、CSSで html { overscroll-behavior-y: none; } にしておく
+function pullToRefresh(onRefresh) {
+  const TH = 80, bar = document.createElement('div');
+  bar.setAttribute('aria-hidden', 'true');
+  bar.style.cssText = 'position:fixed;left:50%;top:0;z-index:9999;transform:translate(-50%,-60px);padding:8px 16px;border-radius:0 0 12px 12px;' +
+    'background:rgba(30,30,30,.86);color:#fff;font:600 13px/1.4 system-ui,sans-serif;letter-spacing:.04em;pointer-events:none;opacity:0;transition:none;' +
+    'padding-top:calc(8px + env(safe-area-inset-top,0px))';
+  document.body.appendChild(bar);
+  let y0 = null, x0 = 0, dy = 0, busy = false;
+  const reset = () => { bar.style.transition = 'transform .2s, opacity .2s'; bar.style.transform = 'translate(-50%,-60px)'; bar.style.opacity = '0'; };
+  addEventListener('touchstart', e => {
+    const t = e.target;
+    y0 = (!busy && e.touches.length === 1 && (document.scrollingElement || document.documentElement).scrollTop <= 0 &&
+      !(t.closest && t.closest('input,textarea,select,[contenteditable],[data-noptr]'))) ? e.touches[0].clientY : null;
+    x0 = e.touches[0].clientX; dy = 0; bar.style.transition = 'none';
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (Math.abs(e.touches[0].clientX - x0) > Math.abs(dy)) { y0 = null; reset(); return; }   // 横に動かしたら引っぱりではない
+    if (dy <= 0) { bar.style.opacity = '0'; return; }
+    bar.textContent = dy > TH ? '↻ 離すと更新' : '↓ 引っぱって更新';
+    bar.style.transform = 'translate(-50%,' + (Math.min(dy, TH + 40) * 0.6 - 60) + 'px)';
+    bar.style.opacity = String(Math.min(1, dy / TH));
+  }, { passive: true });
+  addEventListener('touchend', () => {
+    if (y0 !== null && dy > TH) {
+      busy = true; bar.textContent = '更新しています…';
+      Promise.resolve().then(onRefresh).catch(() => {}).then(() => { busy = false; reset(); });
+    } else reset();
+    y0 = null; dy = 0;
+  });
+}
+  pullToRefresh(() => {
+    const send = (!SAMPLE && getKey()) ? Promise.race([push(), new Promise(r => setTimeout(r, 4000))]) : Promise.resolve();
+    return send.then(() => navigator.serviceWorker && navigator.serviceWorker.getRegistration())
+      .then(r => r && r.update()).catch(() => {}).then(() => location.reload());
   });
 
   render();
