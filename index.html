@@ -1,0 +1,545 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f3ecdc">
+<title>LEARN FOREVER</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet">
+<style>
+/* 見た目＝L1「図鑑」（2026-11-28 本人選択。バウハウスはやめた＝本人「バウハウスデザイン飽きてきた」）。
+   古い図版の紙・明朝・細い二重の罫・差し色は濃い青の1色。色だけで区別しない（塗り・位置・文字で分ける） */
+:root { --paper: #f3ecdc; --card: #f7f1e3; --ink: #2a2520; --blue: #1f3a6e; --mute: #7a6f60; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 'Yu Mincho', serif; background: var(--paper); color: var(--ink);
+  user-select: none; -webkit-user-select: none; -webkit-font-smoothing: antialiased; overflow-x: hidden;
+  font-variant-numeric: lining-nums; }   /* Cormorant Garamondの数字は既定で下がる形（1がıに見える）ので、高さのそろった数字にする */
+.app { max-width: 560px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 0; }
+
+.top { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; }
+.brand { font-family: 'Cormorant Garamond', 'Shippori Mincho', serif; font-weight: 700; font-size: 22px; letter-spacing: .16em; line-height: 1; white-space: nowrap; }
+.count { font-size: 12px; letter-spacing: .1em; }
+.count b { font-family: 'Cormorant Garamond', serif; font-size: 24px; letter-spacing: 0; margin-left: 4px; font-variant-numeric: lining-nums; }
+
+.tabs { display: flex; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); margin-bottom: 14px; }
+.tab { flex: 1; padding: 12px 6px; border: none; background: none; color: var(--ink); font-family: inherit; font-weight: 700; font-size: 14px; letter-spacing: .2em; cursor: pointer; min-height: 48px; }
+.tab.active { color: var(--blue); box-shadow: inset 0 -3px 0 var(--blue); }
+
+.sample { font-size: 11px; letter-spacing: .06em; display: flex; align-items: center; gap: 8px; border: 1px dashed var(--ink); padding: 6px 8px; margin-bottom: 14px; }
+.sample span { flex: 1; }
+
+.card { background: var(--card); border: 1px solid var(--ink); outline: 1px solid var(--ink); outline-offset: -6px; padding: 24px 22px; margin-bottom: 18px; }
+.tag { font-size: 11px; letter-spacing: .2em; margin-bottom: 14px; display: flex; gap: 8px; align-items: center; }
+.tag .chip { color: var(--blue); border: 1px solid var(--blue); padding: 3px 8px; font-weight: 700; letter-spacing: .06em; }
+.tag .again { border: 1px solid var(--ink); background: var(--ink); color: var(--card); padding: 3px 8px; font-weight: 700; letter-spacing: .06em; }
+.q { font-weight: 700; font-size: 21px; line-height: 1.75; }
+.hint { font-size: 13px; color: var(--mute); margin-top: 18px; }
+.ans-label { font-family: 'Cormorant Garamond', serif; font-style: italic; font-weight: 500; font-size: 15px; letter-spacing: .12em; margin: 20px 0 8px; padding-top: 16px; border-top: 1px solid var(--ink); }
+.a { font-weight: 800; font-size: 25px; line-height: 1.5; color: var(--blue); border-bottom: 2px solid var(--blue); }
+.pic { margin-top: 18px; }
+.pic img { display: block; width: 100%; height: auto; border: 1px solid var(--ink); background: var(--card); }
+.pic .credit { font-size: 10px; letter-spacing: .04em; color: var(--mute); margin-top: 4px; text-align: right; }
+.note { font-size: 15px; line-height: 1.9; margin-top: 14px; }
+.fix { margin-top: 16px; display: flex; justify-content: flex-end; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 12px 20px; border: 1px solid var(--ink); border-radius: 2px; background: var(--card); color: var(--ink);
+  font-family: inherit; font-weight: 800; font-size: 16px; letter-spacing: .14em; cursor: pointer; touch-action: manipulation; transition: transform .1s; min-height: 56px; }
+.btn:active { transform: scale(.98); }
+.btn.primary { background: var(--blue); border-color: var(--blue); color: var(--card); }
+.btn.show { background: var(--ink); color: var(--card); width: 100%; font-size: 17px; }
+.btn.small { padding: 7px 12px; font-size: 12px; font-weight: 700; min-height: 44px; letter-spacing: .08em; }
+.btn.small.on { background: var(--ink); color: var(--card); }
+.btn:disabled { opacity: .4; }
+
+.actions { position: sticky; bottom: 0; background: var(--paper); border-top: 1px solid var(--ink); margin: 0 -16px; padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 2; }
+.actions .row { display: flex; gap: 12px; }
+.actions .row .btn { flex: 1; min-height: 72px; font-size: 18px; }
+.undo { text-align: center; margin-top: 10px; }
+.undo button { background: none; border: none; font-family: inherit; font-size: 13px; text-decoration: underline; color: var(--ink); padding: 8px 12px; min-height: 44px; }
+
+h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clamp(44px, 15vw, 68px); letter-spacing: .02em; line-height: .95; margin: 6px 0 18px; }
+.lead { font-weight: 700; font-size: 18px; line-height: 1.7; }
+.stats { display: flex; gap: 12px; margin: 18px 0 4px; }
+.stat { flex: 1; border: 1px solid var(--ink); padding: 12px; background: var(--card); }
+.stat .n { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 40px; line-height: 1; font-variant-numeric: lining-nums; }
+.stat .l { font-weight: 700; font-size: 12px; margin-top: 6px; letter-spacing: .1em; }
+.stat.ok { background: var(--blue); border-color: var(--blue); color: var(--card); }
+.next { font-size: 15px; line-height: 1.8; margin-top: 14px; }
+.grow { flex: 1; }
+
+.team-footer { margin-top: auto; padding: 36px 16px calc(40px + env(safe-area-inset-bottom, 0px)); pointer-events: none; text-align: center; }
+.team-footer .team-name { font-family: 'Cormorant Garamond', serif; font-style: italic; font-weight: 500; font-size: 20px; letter-spacing: .1em; }
+.team-footer .team-sub { font-family: 'Cormorant Garamond', serif; font-size: 10px; letter-spacing: .32em; margin-top: 10px; }
+
+/* 画面の言葉は英語（2026-11-28 本人「何なら英語増やしたい」「読めるのはできるだけ英語に」）。問い・答え・解説は日本語のまま、答えの下に英語を添える */
+.brand, .count, .tab, .sample, .tag, .hint, .btn, .undo button, .lead, .next, .stat .l { font-family: 'Cormorant Garamond', 'Shippori Mincho', serif; }
+.count { font-size: 14px; letter-spacing: .18em; font-weight: 700; } .count b { margin: 0 4px 0 0; }
+.tab { font-size: 17px; letter-spacing: .22em; }
+.sample { font-size: 14px; letter-spacing: .08em; }
+.tag { font-size: 13px; letter-spacing: .18em; font-weight: 700; font-variant-numeric: lining-nums; } .tag .chip, .tag .again { letter-spacing: .14em; }
+.hint { font-size: 16px; font-style: italic; }
+.btn { font-weight: 700; font-size: 19px; letter-spacing: .18em; } .btn.show { font-size: 20px; } .btn.small { font-size: 13px; letter-spacing: .12em; }
+.actions .row .btn { font-size: 21px; }
+.undo button { font-size: 16px; font-style: italic; }
+.lead { font-size: 22px; } .next { font-size: 18px; } .stat .l { font-size: 14px; letter-spacing: .18em; }
+.en { font-family: 'Cormorant Garamond', serif; font-style: italic; font-weight: 500; font-size: 19px; line-height: 1.4; margin-top: 10px; color: var(--ink); }
+
+/* 2段目：CARDS・LOG */
+.search input, .fl input, .fl textarea { width: 100%; font-family: 'Shippori Mincho', serif; font-size: 16px; color: var(--ink); background: var(--card); border: 1px solid var(--ink); border-radius: 2px; padding: 10px 12px; -webkit-user-select: text; user-select: text; }
+.search input:focus, .fl input:focus, .fl textarea:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+.search { margin-bottom: 10px; }
+.filters { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+.filter { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 14px; letter-spacing: .16em; background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 6px; min-height: 44px; color: var(--ink); cursor: pointer; font-variant-numeric: lining-nums; }
+.filter.on { color: var(--blue); border-bottom-color: var(--blue); }
+.filters .add { margin-left: auto; }
+.empty { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 18px; padding: 24px 4px; color: var(--mute); }
+.item { border: 1px solid var(--ink); background: var(--card); margin-bottom: 10px; }
+.item-head { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; background: none; border: none; padding: 14px 16px; cursor: pointer; color: var(--ink); font-family: inherit; }
+.item-head .tag { margin-bottom: 0; }
+.item-q { font-family: 'Shippori Mincho', serif; font-weight: 700; font-size: 16px; line-height: 1.6; }
+.item-st { font-family: 'Cormorant Garamond', serif; font-size: 13px; letter-spacing: .12em; color: var(--mute); font-variant-numeric: lining-nums; }
+.item.open .item-head { border-bottom: 1px solid var(--ink); }
+.item-body { padding: 0 16px 16px; }
+.item-body .ans-label { margin-top: 12px; }
+.item-acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.back { align-self: flex-start; font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 16px; letter-spacing: .14em; background: none; border: none; padding: 10px 2px; min-height: 44px; color: var(--blue); cursor: pointer; margin-bottom: 6px; }
+.reader .script p { font-family: 'Shippori Mincho', serif; font-size: 16px; line-height: 2; margin-top: 14px; -webkit-user-select: text; user-select: text; }
+.fl { display: block; font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 13px; letter-spacing: .16em; margin-top: 14px; }
+.fl span { font-weight: 500; font-style: italic; letter-spacing: .04em; color: var(--mute); }
+.fl input, .fl textarea { margin-top: 6px; display: block; }
+.err { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 17px; color: var(--blue); margin-top: 10px; }
+.ans-label.first { margin-top: 0; padding-top: 0; border-top: none; }
+.week { display: flex; gap: 8px; margin: 6px 0; }
+.day { flex: 1; aspect-ratio: 1; border: 1px solid var(--ink); display: flex; align-items: center; justify-content: center; font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 15px; }
+.day.on { background: var(--blue); border-color: var(--blue); color: var(--card); }
+.day.today { outline: 2px solid var(--ink); outline-offset: 2px; }
+.day.future { border-style: dashed; color: var(--mute); }
+.week.mini { gap: 6px; margin: 4px 0; } .week.mini .day { aspect-ratio: auto; height: 14px; border-width: 1px; }
+.lead.small { font-size: 19px; margin-top: 12px; }
+.stats.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0; }
+.stats.grid .stat .n { font-size: 34px; }
+
+/* ③GASとつなぐ */
+.sync { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-family: 'Cormorant Garamond', serif; font-size: 15px; font-style: italic; }
+.sync span { flex: 1; }
+.listen { margin-top: 16px; } .listen audio { width: 100%; margin-top: 6px; }
+.muted { color: var(--mute); font-style: italic; }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+
+<script src="./ts-fsrs-5.4.2.umd.js"></script>
+<script src="./config.js"></script>
+<script>
+'use strict';
+/* LEARN FOREVER（2026-11-28 本人「Learn as if you were to live forever を短く」→LEARN FOREVER。内部の名前・保存の鍵は recall のまま）— 世界の教養のカードを覚えるアプリ。1段目＝復習の画面／2段目＝CARDS（探す・足す・読み直す）とLOG（週の印）
+   決まり：問いを見て思い出してから答えを見る／ボタンは2つ／忘れたカードはその回の最後にもう一度／
+   カードは放送日の翌日から出る／答えの下にその回の絵（思い出したあとに見せる＝問いの面には出さない）／間隔はFSRS-6の既定値（目標0.9・設定画面なし）／記録は端末に残す */
+(function () {
+  const KEY = 'recall.v1';
+  const MAX_PER_DAY = 20;      // 1日に出す上限（残りは明日。借金として見せない）
+  const MAX_RETRY = 3;         // 忘れたカードを同じ回で出し直す回数
+  const LEECH = 4;             // これだけ忘れたら「直してほしい」に自動で印
+  // ③GASとつなぐ：GAS_URL が空のあいだは見本モード（見本のカード・端末の中だけ）
+  const GAS_URL = window.GAS_URL || '';
+  const SAMPLE = !GAS_URL;
+  const KEY_STORE = 'recall.key', DATA_STORE = 'recall.data';
+  const IMG_BASE = window.IMG_BASE || './img/';   // 見本の絵（GASのときは imgUrl を使う）
+  let BASE = window.SAMPLE_CARDS || [];
+  let EPS = window.SAMPLE_EPISODES || [];
+  if (!SAMPLE) {   // 前に取ったカードの控え（電波が無くても今日の復習ができる）
+    try { const d = JSON.parse(localStorage.getItem(DATA_STORE)); if (d && d.cards) { BASE = d.cards; EPS = d.eps || []; } else { BASE = []; EPS = []; } } catch (e) { BASE = []; EPS = []; }
+  }
+  // 自分で足したカード（G4）は S.mine（id→カード）。番組のカードと同じ形で、ep=0・field='MINE'
+  function allCards() { return BASE.concat(Object.values(S.mine || {})); }
+  function isFlag(id) { return !!(S.flags[id] && S.flags[id].on); }
+  function setFlag(id, on) { S.flags[id] = { on: !!on, t: Date.now() }; }
+  function byId(id) { return allCards().find(c => c.id === id); }
+  const F = window.FSRS;
+  const scheduler = F.fsrs({ request_retention: 0.9, enable_fuzz: true, enable_short_term: false });
+
+  // ---- 記録（端末の中） ----
+  let S = load();
+  function load() {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    if (!s || !s.cards) s = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, day: null, undo: null, sim: 0 };
+    // 古い形（1〜2段目の見本）を直す：flags は {on,t}、mine は id→カード
+    Object.keys(s.flags || {}).forEach(id => { if (s.flags[id] === true) s.flags[id] = { on: true, t: 0 }; });
+    if (Array.isArray(s.mine)) { const m = {}; s.mine.forEach(c => { m[c.id] = Object.assign({ t: 0 }, c); }); s.mine = m; }
+    s.mine = s.mine || {}; s.minedel = s.minedel || {}; s.flags = s.flags || {};
+    return s;
+  }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+  // ---- 日付（見本では「次の日へ」で進められる。?date=YYYY-MM-DD でも指定できる） ----
+  const qDate = new URLSearchParams(location.search).get('date');
+  function now() {
+    const n = new Date();
+    if (qDate) { const [y, m, d] = qDate.split('-').map(Number); n.setFullYear(y, m - 1, d); }
+    if (SAMPLE && !qDate && ymd(n) < '2026-12-01') n.setFullYear(2026, 11, 1);   // 見本は第1回の翌日から始める
+    if (SAMPLE && S.sim) n.setDate(n.getDate() + S.sim);
+    return n;
+  }
+  function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function today() { return ymd(now()); }
+  function endOf(dayStr) { const [y, m, d] = dayStr.split('-').map(Number); return new Date(y, m - 1, d, 23, 59, 59); }
+  function en(dayStr) { const [y, m, d] = dayStr.split('-').map(Number);
+    return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(y, m - 1, d).getDay()] + ', ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + ' ' + d; }
+  const FIELD_EN = { '歴史': 'HISTORY', '文学': 'LITERATURE', '視覚芸術': 'VISUAL ARTS', '芸術': 'VISUAL ARTS', '科学': 'SCIENCE', '音楽': 'MUSIC', '哲学': 'PHILOSOPHY', '宗教': 'RELIGION' };
+  function revive(c) { return Object.assign({}, c, { due: new Date(c.due), last_review: c.last_review ? new Date(c.last_review) : undefined }); }
+
+  // ---- 今日の分 ----
+  function ensureDay() {
+    const t = today();
+    if (!S.day || S.day.date !== t) { S.day = { date: t, ok: 0, ng: 0, first: 0, again: [], retry: {} }; S.undo = null; save(); }
+  }
+  function dueOn(dayStr) {  // その日に出るカード（新しいカード＋期日が来たカード）
+    const end = endOf(dayStr), n = now();
+    const fresh = allCards().filter(c => !S.cards[c.id] && c.date < dayStr).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.ep - b.ep || (a.id < b.id ? -1 : 1));
+    const due = allCards().filter(c => S.cards[c.id] && new Date(S.cards[c.id].due) <= end)
+      .map(c => ({ c: c, r: scheduler.get_retrievability(revive(S.cards[c.id]), n, false) }))
+      .sort((a, b) => a.r - b.r).map(x => x.c);   // 忘れていそうな順
+    return fresh.concat(due);
+  }
+  function current() {
+    ensureDay();
+    const room = MAX_PER_DAY - S.day.first;
+    const main = room > 0 ? dueOn(today()).slice(0, room) : [];
+    if (main.length) return { card: main[0], retry: false, left: main.length + S.day.again.length };
+    if (S.day.again.length) return { card: byId(S.day.again[0]), retry: true, left: S.day.again.length };
+    return null;
+  }
+
+  // ---- 答える ----
+  function answer(card, ok, retry) {
+    const n = now();
+    S.undo = { id: card.id, prev: S.cards[card.id] || null, day: JSON.parse(JSON.stringify(S.day)), logLen: S.log.length, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null };
+    if (!retry) {
+      const before = S.cards[card.id] ? revive(S.cards[card.id]) : F.createEmptyCard(n);
+      const res = scheduler.next(before, n, ok ? F.Rating.Good : F.Rating.Again);
+      S.cards[card.id] = res.card;
+      S.day.first++;
+      S.log.push({ id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, s: +res.card.stability.toFixed(2), d: +res.card.difficulty.toFixed(2), days: res.card.scheduled_days });
+      if (ok) S.day.ok++; else { S.day.ng++; S.day.again.push(card.id); S.day.retry[card.id] = 0; }
+      if (!ok && !isFlag(card.id) && S.log.filter(l => l.id === card.id && !l.ok && !l.retry).length >= LEECH) setFlag(card.id, true);
+    } else {
+      S.log.push({ id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, retry: 1 });
+      S.day.again.shift();
+      if (!ok) { S.day.retry[card.id] = (S.day.retry[card.id] || 0) + 1; if (S.day.retry[card.id] < MAX_RETRY) S.day.again.push(card.id); }
+    }
+    save(); queuePush();
+  }
+  function undo() {
+    const u = S.undo; if (!u) return;
+    if (u.prev) S.cards[u.id] = u.prev; else delete S.cards[u.id];
+    S.day = u.day; S.log.length = u.logLen;
+    if (u.flag) S.flags[u.id] = u.flag; else delete S.flags[u.id];
+    S.undo = null; save(); queuePush();
+  }
+
+  // ---- GASとの通信（③）----
+  function getKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
+  function api(action, extra) {
+    const body = JSON.stringify(Object.assign({ action: action, key: getKey() }, extra || {}));
+    return fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body, keepalive: body.length < 60000 })
+      .then(r => r.json()).then(r => {
+        if (!r.ok && r.error === 'key') { try { localStorage.removeItem(KEY_STORE); } catch (e) {} keyErr = 'That passphrase did not match.'; render(); }
+        return r;
+      });
+  }
+  let keyErr = '', sync = { at: null, busy: false, err: '' }, pushTimer = null;
+  function syncText() {
+    if (sync.busy) return 'Saving to Google…';
+    if (sync.err) return 'Not saved yet (' + sync.err + ').';
+    return sync.at ? 'Saved to Google · ' + en(ymd(sync.at)) + ' ' + String(sync.at.getHours()).padStart(2, '0') + ':' + String(sync.at.getMinutes()).padStart(2, '0') : 'Not saved yet.';
+  }
+  function share() { return { cards: S.cards, log: S.log, flags: S.flags, mine: S.mine, minedel: S.minedel }; }
+  // 記録を合わせる（GASの mergeState_ と同じ決まり）
+  function mergeState(a, b) {
+    a = a || {}; b = b || {};
+    const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {} };
+    [a.cards || {}, b.cards || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id], y = out.cards[id]; if (!y || String(x.last_review || '') > String(y.last_review || '')) out.cards[id] = x; }));
+    const seen = {};
+    (a.log || []).concat(b.log || []).forEach(l => { const k = l.id + '|' + l.t + '|' + (l.retry ? 1 : 0); if (!seen[k]) { seen[k] = 1; out.log.push(l); } });
+    out.log.sort((x, y) => (x.t < y.t ? -1 : x.t > y.t ? 1 : 0));
+    [a.flags || {}, b.flags || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id]; if (!out.flags[id] || x.t > out.flags[id].t) out.flags[id] = x; }));
+    [a.minedel || {}, b.minedel || {}].forEach(m => Object.keys(m).forEach(id => { out.minedel[id] = Math.max(out.minedel[id] || 0, m[id]); }));
+    [a.mine || {}, b.mine || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id]; if (!out.minedel[id] && (!out.mine[id] || (x.t || 0) > (out.mine[id].t || 0))) out.mine[id] = x; }));
+    Object.keys(out.minedel).forEach(id => { delete out.cards[id]; delete out.flags[id]; });
+    return out;
+  }
+  function adopt(m) {   // 合わせた結果を手元に入れる（今日の進み具合・戻すは手元だけのもの）
+    S.cards = m.cards; S.log = m.log; S.flags = m.flags; S.mine = m.mine; S.minedel = m.minedel; save();
+  }
+  function queuePush() { if (SAMPLE) return; clearTimeout(pushTimer); pushTimer = setTimeout(push, 2500); }
+  function push() {
+    if (SAMPLE || !getKey()) return Promise.resolve();
+    clearTimeout(pushTimer); sync.busy = true; sync.err = '';
+    if (tab === 'log') render();
+    return api('push', { state: share() }).then(r => {
+      sync.busy = false;
+      if (r.ok) { adopt(mergeState(share(), r.state)); sync.at = new Date(); } else sync.err = r.error || 'error';
+    }).catch(() => { sync.busy = false; sync.err = 'offline'; }).then(() => { if (tab === 'log' || tab === 'cards') render(); });
+  }
+  function refreshData() {
+    return api('data').then(r => {
+      if (!r.ok) return;
+      BASE = r.cards || []; EPS = r.eps || [];
+      try { localStorage.setItem(DATA_STORE, JSON.stringify({ cards: BASE, eps: EPS, at: r.at })); } catch (e) {}
+      if (!shown) render();
+    }).catch(() => {});
+  }
+  function startOnline() {
+    if (SAMPLE || !getKey()) return;
+    refreshData();
+    api('pull').then(r => { if (r.ok && r.state) { adopt(mergeState(share(), r.state)); if (!shown) render(); } }).then(push).catch(() => { sync.err = 'offline'; });
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pushTimer) push(); });
+
+  function renderKey() {
+    app.innerHTML = '<div class="top"><div class="brand">LEARN FOREVER</div></div>' +
+      '<div class="card"><div class="ans-label first">PASSPHRASE</div>' +
+      '<div class="note">Enter your passphrase. It is kept on this phone.</div>' +
+      '<label class="fl">PASSPHRASE<input id="key" type="password" autocomplete="current-password"></label>' +
+      (keyErr ? '<div class="err">' + esc(keyErr) + '</div>' : '') +
+      '<div class="item-acts"><button class="btn primary" data-act="setkey">START</button></div></div><div class="grow"></div>' + footer;
+  }
+
+  // ---- 画面 ----
+  const app = document.getElementById('app');
+  let tab = 'today', shown = false, shownAt = 0;
+  let view = null;              // CARDSの中の画面：null＝一覧／{ep:n}＝回を読む／{add:true}＝カードを足す
+  let query = '', filter = 'all', openId = null;
+  const esc = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+
+  function header(left) {
+    return '<div class="top"><div class="brand">LEARN FOREVER</div>' +
+      (left != null ? '<div class="count"><b>' + left + '</b> LEFT</div>' : '') + '</div>' +
+      '<div class="tabs">' + [['today', 'TODAY'], ['cards', 'CARDS'], ['log', 'LOG']].map(t =>
+        '<button class="tab' + (tab === t[0] ? ' active' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>').join('') + '</div>' +
+      (SAMPLE ? '<div class="sample"><span>SAMPLE · ' + en(today()) + '</span><button class="btn small" data-act="nextday">NEXT DAY</button><button class="btn small" data-act="reset">RESET</button></div>' : '');
+  }
+  const footer = '<div class="team-footer"><div class="team-name">IT COMPOUNDS.</div><div class="team-sub">LEARN AS IF YOU WERE TO LIVE FOREVER</div></div>';
+
+  function picHtml(img, credit, url) {
+    if (!img) return '';
+    const src = url || (window.IMG_DATA && window.IMG_DATA[img]) || IMG_BASE + esc(img);
+    return '<div class="pic"><img src="' + esc(src) + '" alt="" onerror="this.parentNode.style.display=\'none\'">' +
+      (credit ? '<div class="credit">' + esc(credit) + '</div>' : '') + '</div>';
+  }
+  function fieldOf(c) { return c.field === 'MINE' ? 'MINE' : (FIELD_EN[c.field] || c.field); }
+
+  // ---- CARDS ----
+  function released(c) { return c.field === 'MINE' || c.date <= today(); }   // まだ放送していない回のカードは見せない
+  function statusOf(c) {
+    const s = S.cards[c.id];
+    if (!s) return c.date < today() ? 'NEW' : 'FROM TOMORROW';
+    const lapses = s.lapses ? ' · FORGOT ×' + s.lapses : '';
+    return 'NEXT ' + en(ymd(new Date(s.due))) + lapses;
+  }
+  function cardList() {
+    const q = query.trim().toLowerCase();
+    return allCards().filter(released).filter(c => {
+      if (filter === 'fix' && !isFlag(c.id)) return false;
+      if (filter === 'mine' && c.field !== 'MINE') return false;
+      if (!q) return true;
+      return [c.q, c.a, c.en, c.note, c.title].join(' ').toLowerCase().indexOf(q) >= 0;
+    }).sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0) || a.ep - b.ep || (a.id < b.id ? -1 : 1));
+  }
+  function listHtml() {
+    const list = cardList();
+    if (!list.length) return '<div class="empty">' + (query ? 'No cards match.' : filter === 'fix' ? 'No cards marked to fix.' : filter === 'mine' ? 'No cards of your own yet.' : 'No cards yet.') + '</div>';
+    return list.map(c => {
+      const open = openId === c.id;
+      return '<div class="item' + (open ? ' open' : '') + '">' +
+        '<button class="item-head" data-act="open" data-id="' + esc(c.id) + '">' +
+          '<span class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') +
+          (isFlag(c.id) ? '<span class="again">TO FIX</span>' : '') + '</span>' +
+          '<span class="item-q">' + esc(c.q) + '</span>' +
+          '<span class="item-st">' + esc(statusOf(c)) + '</span></button>' +
+        (open ? '<div class="item-body"><div class="ans-label">ANSWER</div><div><span class="a">' + esc(c.a) + '</span></div>' +
+          (c.en ? '<div class="en">' + esc(c.en) + '</div>' : '') + picHtml(c.img, c.credit, c.imgUrl) +
+          (c.note ? '<div class="note">' + esc(c.note) + '</div>' : '') +
+          '<div class="item-acts">' +
+            (c.ep ? '<button class="btn small" data-act="read" data-ep="' + c.ep + '">READ EP. ' + c.ep + '</button>' : '') +
+            '<button class="btn small' + (isFlag(c.id) ? ' on' : '') + '" data-act="flag" data-id="' + esc(c.id) + '">' + (isFlag(c.id) ? 'MARKED TO FIX' : 'FIX THIS CARD') + '</button>' +
+            (c.field === 'MINE' ? '<button class="btn small" data-act="del" data-id="' + esc(c.id) + '">DELETE</button>' : '') +
+          '</div></div>' : '') +
+        '</div>';
+    }).join('');
+  }
+  function renderCards() {
+    if (view && view.ep) return renderEpisode(view.ep);
+    if (view && view.add) return renderAdd();
+    const nFix = allCards().filter(c => isFlag(c.id)).length, nMine = Object.keys(S.mine || {}).length;
+    app.innerHTML = header(null) +
+      '<div class="search"><input id="q" type="search" placeholder="Search" value="' + esc(query) + '" autocomplete="off"></div>' +
+      '<div class="filters">' + [['all', 'ALL'], ['fix', 'TO FIX' + (nFix ? ' ' + nFix : '')], ['mine', 'MINE' + (nMine ? ' ' + nMine : '')]].map(f =>
+        '<button class="filter' + (filter === f[0] ? ' on' : '') + '" data-act="filter" data-f="' + f[0] + '">' + f[1] + '</button>').join('') +
+        '<button class="btn small add" data-act="add">+ ADD</button></div>' +
+      '<div id="list">' + listHtml() + '</div><div class="grow"></div>' + footer;
+    const box = document.getElementById('q');
+    box.addEventListener('input', function () { query = box.value; openId = null; document.getElementById('list').innerHTML = listHtml(); });
+  }
+  const epText = {};   // 取ってきた本文（開いているあいだだけ）
+  function renderEpisode(n) {
+    const e = EPS.find(x => x.ep === n);
+    if (!e) { view = null; return renderCards(); }
+    const text = e.text || epText[n];
+    // 取りに行くのは開いたときに1回だけ。失敗したら「電波が要る」と出して止まる（開き直すと取り直す）
+    if (!text && !SAMPLE && epText[n] === undefined && !view.offline && !view.loading) {
+      const v = view; v.loading = true;
+      api('ep', { n: n }).then(r => { epText[n] = r.ok ? r.ep.text : ''; }).catch(() => { v.offline = true; })
+        .then(() => { v.loading = false; if (view === v) render(); });
+    }
+    const paras = text ? text.split(/\n+/).filter(s => s.trim()).map(s => '<p>' + esc(s) + '</p>').join('')
+      : '<p class="muted">' + (view.offline ? 'Needs internet to load this episode.' : 'Loading…') + '</p>';
+    const listen = e.audio ? '<div class="listen"><div class="ans-label first">LISTEN</div><audio controls preload="none" src="' + esc(e.audio) + '"></audio></div>' : '';
+    app.innerHTML = header(null) + '<button class="back" data-act="back">← BACK</button>' +
+      '<div class="card reader"><div class="tag"><span class="chip">' + esc(FIELD_EN[e.field] || e.field) + '</span><span>EP. ' + e.ep + ' · ' + en(e.date) + '</span></div>' +
+      '<div class="q">' + esc(e.title.replace(/^第\d+回\s*/, '').replace(/（[^）]*）$/, '')) + '</div>' + picHtml(e.img, e.credit, e.imgUrl) + listen +
+      '<div class="script">' + paras + '</div></div>' +
+      '<button class="back" data-act="back">← BACK</button><div class="grow"></div>' + footer;
+    window.scrollTo(0, 0);
+  }
+  function renderAdd() {
+    const f = view.form || {};
+    app.innerHTML = header(null) + '<button class="back" data-act="back">← BACK</button>' +
+      '<div class="card"><div class="ans-label first">ADD A CARD</div>' +
+      '<label class="fl">QUESTION<textarea id="fq" rows="3">' + esc(f.q || '') + '</textarea></label>' +
+      '<label class="fl">ANSWER<input id="fa" type="text" value="' + esc(f.a || '') + '"></label>' +
+      '<label class="fl">NOTE <span>optional</span><textarea id="fn" rows="2">' + esc(f.n || '') + '</textarea></label>' +
+      '<label class="fl">ENGLISH <span>optional</span><input id="fe" type="text" value="' + esc(f.e || '') + '"></label>' +
+      '<div class="hint">It will appear from tomorrow.</div>' +
+      (view.err ? '<div class="err">' + esc(view.err) + '</div>' : '') +
+      '<div class="item-acts"><button class="btn primary" data-act="save">SAVE</button></div></div><div class="grow"></div>' + footer;
+  }
+
+  // ---- LOG ----
+  function daysReviewed() {   // 復習した日の集合（最初の答えだけ数える）
+    const set = {};
+    S.log.forEach(l => { if (!l.retry) set[ymd(new Date(l.t))] = (set[ymd(new Date(l.t))] || 0) + 1; });
+    return set;
+  }
+  function mondayOf(d) { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+  function renderLog() {
+    const done = daysReviewed(), t = today(), mon = mondayOf(now());
+    const week = i => { const m = new Date(mon); m.setDate(m.getDate() - 7 * i); return [0, 1, 2, 3, 4, 5, 6].map(k => { const d = new Date(m); d.setDate(d.getDate() + k); return ymd(d); }); };
+    const thisWeek = week(0);
+    const cell = (ds, big) => '<span class="day' + (done[ds] ? ' on' : '') + (ds === t ? ' today' : '') + (ds > t ? ' future' : '') + (big ? ' big' : '') + '">' + (big ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'][thisWeek.indexOf(ds)] : '') + '</span>';
+    const nDays = thisWeek.filter(d => done[d]).length;
+    const weekLog = S.log.filter(l => !l.retry && thisWeek.indexOf(ymd(new Date(l.t))) >= 0);
+    const okRate = weekLog.length ? Math.round(100 * weekLog.filter(l => l.ok).length / weekLog.length) + '%' : '—';
+    const learned = Object.keys(S.cards).length, fix = allCards().filter(c => isFlag(c.id)).length;
+    let h = header(null) + '<div class="card"><div class="ans-label first">THIS WEEK</div>' +
+      '<div class="week">' + thisWeek.map(d => cell(d, true)).join('') + '</div>' +
+      '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' this week.</div>' +
+      '<div class="ans-label">EARLIER</div>' + [1, 2, 3].map(i => '<div class="week mini">' + week(i).map(d => cell(d, false)).join('') + '</div>').join('') +
+      '</div><div class="stats grid">' +
+      '<div class="stat"><div class="n">' + learned + '</div><div class="l">CARDS LEARNED</div></div>' +
+      '<div class="stat"><div class="n">' + weekLog.length + '</div><div class="l">REVIEWS THIS WEEK</div></div>' +
+      '<div class="stat"><div class="n">' + okRate + '</div><div class="l">FIRST-TRY RECALL</div></div>' +
+      '<div class="stat"><div class="n">' + fix + '</div><div class="l">MARKED TO FIX</div></div></div>' +
+      (SAMPLE ? '' : '<div class="sync"><span>' + esc(syncText()) + '</span><button class="btn small" data-act="sync">SYNC NOW</button></div>') +
+      '<div class="grow"></div>' + footer;
+    app.innerHTML = h;
+  }
+
+  function render() {
+    if (!SAMPLE && !getKey()) return renderKey();
+    if (tab === 'cards') return renderCards();
+    if (tab === 'log') return renderLog();
+    const cur = current();
+    if (!cur) { renderDone(); return; }
+    const c = cur.card;
+    let h = header(cur.left) + '<div class="card" id="card">' +
+      '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + (cur.retry ? '<span class="again">AGAIN</span>' : '') + '</div>' +
+      '<div class="q">' + esc(c.q) + '</div>';
+    if (!shown) {
+      h += '<div class="hint">Say the answer in your head, then tap below.</div></div>' +
+        '<div class="grow"></div><div class="actions"><button class="btn show" data-act="show">SHOW ANSWER</button>' + undoLink() + '</div>';
+    } else {
+      h += '<div class="ans-label">ANSWER</div><div><span class="a">' + esc(c.a) + '</span></div>' +
+        (c.en ? '<div class="en">' + esc(c.en) + '</div>' : '') +
+        picHtml(c.img, c.credit, c.imgUrl) +
+        (c.note ? '<div class="note">' + esc(c.note) + '</div>' : '') +
+        '<div class="fix"><button class="btn small' + (isFlag(c.id) ? ' on' : '') + '" data-act="flag">' + (isFlag(c.id) ? 'MARKED TO FIX' : 'FIX THIS CARD') + '</button></div></div>' +
+        '<div class="grow"></div><div class="actions"><div class="row">' +
+        '<button class="btn" data-act="ng">FORGOT</button>' +
+        '<button class="btn primary" data-act="ok">GOT IT</button></div>' + undoLink() + '</div>';
+    }
+    app.innerHTML = h;
+  }
+  function undoLink() { return S.undo ? '<div class="undo"><button data-act="undo">Undo</button></div>' : ''; }
+
+  function renderDone() {
+    const d = S.day, did = d.ok + d.ng;
+    // 次に出る日を探す（60日先まで）
+    let nextDay = null, nextN = 0;
+    for (let i = 1; i <= 60 && !nextDay; i++) {
+      const x = now(); x.setDate(x.getDate() + i); const ds = ymd(x); const n = dueOn(ds).length;
+      if (n) { nextDay = ds; nextN = n; }
+    }
+    const rest = dueOn(today()).length;   // 上限で明日に回した分
+    let h = header(0) + '<h1>' + (did ? 'DONE.' : 'NO<br>CARDS.') + '</h1>' +
+      '<div class="lead">' + (did ? "That's all for today." : 'No cards today.') + '</div>';
+    if (did) h += '<div class="stats"><div class="stat ok"><div class="n">' + d.ok + '</div><div class="l">GOT IT</div></div>' +
+      '<div class="stat"><div class="n">' + d.ng + '</div><div class="l">FORGOT</div></div></div>';
+    h += '<div class="next">' + (rest ? rest + (rest === 1 ? ' more card moves' : ' more cards move') + ' to tomorrow.' : (nextDay ? 'Next: ' + nextN + (nextN === 1 ? ' card' : ' cards') + ' on ' + en(nextDay) + '.' : 'New cards appear when the next episode arrives.')) + '</div>' +
+      undoLink() + '<div class="grow"></div>' + footer;
+    app.innerHTML = h;
+  }
+
+  app.addEventListener('click', function (e) {
+    const b = e.target.closest('[data-act],[data-tab]'); if (!b) return;
+    if (b.dataset.act === 'setkey') {
+      const v = document.getElementById('key').value.trim(); if (!v) return;
+      try { localStorage.setItem(KEY_STORE, v); } catch (er) {}
+      keyErr = ''; render(); startOnline(); return;
+    }
+    if (b.dataset.act === 'sync') { push(); return; }
+    if (b.dataset.tab) { tab = b.dataset.tab; view = null; openId = null; render(); window.scrollTo(0, 0); return; }
+    const act = b.dataset.act, cur = tab === 'today' ? current() : null;
+    if (tab === 'cards') {
+      const id = b.dataset.id;
+      if (act === 'open') { openId = openId === id ? null : id; document.getElementById('list').innerHTML = listHtml(); return; }
+      if (act === 'filter') { filter = b.dataset.f; openId = null; }
+      else if (act === 'flag') { setFlag(id, !isFlag(id)); save(); queuePush(); document.getElementById('list').innerHTML = listHtml(); return; }
+      else if (act === 'del') { if (!confirm('Delete this card?')) return; delete S.mine[id]; S.minedel[id] = Date.now(); delete S.cards[id]; delete S.flags[id]; save(); queuePush(); openId = null; }
+      else if (act === 'read') { view = { ep: +b.dataset.ep }; }
+      else if (act === 'back') { view = null; }
+      else if (act === 'add') { view = { add: true }; }
+      else if (act === 'save') {
+        const g = id2 => document.getElementById(id2).value.trim();
+        const f = { q: g('fq'), a: g('fa'), n: g('fn'), e: g('fe') };
+        if (!f.q || !f.a) { view = { add: true, form: f, err: 'Write both a question and an answer.' }; render(); return; }
+        const mid = 'mine-' + Date.now();
+        S.mine[mid] = { id: mid, t: Date.now(), ep: 0, date: today(), title: '', field: 'MINE', q: f.q, a: f.a, en: f.e, note: f.n, img: '', credit: '' };
+        save(); queuePush(); view = null; filter = 'mine';
+      }
+      if (act === 'nextday' || act === 'reset') { /* 下で扱う */ } else { render(); return; }
+    }
+    if (act === 'show') { shown = true; shownAt = Date.now(); }
+    else if (act === 'ok' || act === 'ng') {
+      if (!cur || Date.now() - shownAt < 350) return;      // 押しまちがい（二度押し）よけ
+      answer(cur.card, act === 'ok', cur.retry); shown = false; window.scrollTo(0, 0);
+    }
+    else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
+    else if (act === 'undo') { undo(); shown = false; }
+    else if (act === 'nextday') { S.sim = (S.sim || 0) + 1; save(); shown = false; }
+    else if (act === 'reset') { if (confirm('Erase the sample records and start over?')) { localStorage.removeItem(KEY); S = load(); shown = false; } }
+    render();
+  });
+
+  render();
+  startOnline();
+  window.__recall = { state: () => S, today: today, due: d => dueOn(d).map(c => c.id) };   // 動作確認用
+})();
+</script>
+</body>
+</html>
