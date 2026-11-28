@@ -1,7 +1,8 @@
-/** LEARN FOREVER（世界の教養のカードを覚えるアプリ・旧仮名RECALL）の受け口 v2（2026-11-28・まとめを朝のブリーフィング用に小さく）
+/** LEARN FOREVER（世界の教養のカードを覚えるアプリ・旧仮名RECALL）の受け口 v3（2026-11-28・英単語 words_*.json を足した）
  *  アプリ→このGASへ POST（Content-Type: text/plain）で {action, key, ...} を送る。PRACTICE NOTE と同じ形。
  *  - data  ：Drive「ポッドキャスト/教養音声原稿」の kyoyo_cards_*.json をまとめて返す（絵・音声のURLつき）
  *  - ep    ：その回の本文（kyoyo_episodes_*.json から1回分）
+ *  - words ：英単語（同じフォルダの words_*.json。Ankiの 4000 Essential English Words から苦手な語の順に移す。本の文章なので公開リポジトリには置かない）
  *  - pull  ：Googleに残した復習の記録を返す
  *  - push  ：アプリの記録を受け取り、Googleの記録と合わせて残す（合わせた結果を返す）＋ recall_summary.json を書く
  *  合言葉＝スクリプトプロパティ RECALL_KEY（sub-brainには書かない）。記録の置き場＝同じフォルダの recall_state.json */
@@ -24,6 +25,7 @@ function doPost(e) {
   try {
     if (req.action === 'data') return out_(dataAll_());
     if (req.action === 'ep') return out_(episode_(Number(req.n)));
+    if (req.action === 'words') return out_(words_());
     if (req.action === 'pull') return out_({ ok: true, state: readJson_(STATE_FILE) });
     if (req.action === 'push') return out_(push_(req.state || {}));
     return out_({ ok: false, error: 'unknown action' });
@@ -104,9 +106,30 @@ function dataAll_() {
     e.audio = e.date <= today ? fileUrl_(audio, 'kyoyo_' + e.date.replace(/-/g, '') + '.wav', 'audio') : '';
     return e;
   }).sort(function (a, b) { return a.ep - b.ep; });
-  const res = { ok: true, cards: list, eps: epList, at: new Date().toISOString() };
+  const res = { ok: true, cards: list, eps: epList, at: new Date().toISOString(), wordsAt: wordsStamp_() };
   try { cache.put('data', JSON.stringify(res), 600); } catch (e) {}   // 10分は同じ答えを返す（大きすぎるときは入れない）
   return res;
+}
+
+// 英単語のファイルが変わったかの印（アプリは印が変わったときだけ words を取り直す）
+function wordsStamp_() {
+  return jsonFiles_('words_').map(function (f) { return f.getName() + '@' + f.getLastUpdated().getTime(); }).join(',');
+}
+function wordsList_() {
+  const byId = {};
+  jsonFiles_('words_').forEach(function (f) {
+    JSON.parse(f.getBlob().getDataAsString('UTF-8')).forEach(function (w) { byId[w.id] = w; });
+  });
+  return Object.keys(byId).map(function (k) { return byId[k]; });
+}
+function words_() {
+  const cf = folder_(), imgUrl = {};
+  const list = wordsList_();
+  list.forEach(function (w) {   // 「どうしても覚えられない語」の絵（2段目で毎週作る）
+    if (w.img && !(w.img in imgUrl)) imgUrl[w.img] = fileUrl_(cf, w.img, 'img');
+    w.imgUrl = w.img ? imgUrl[w.img] : '';
+  });
+  return { ok: true, words: list, at: wordsStamp_() };
 }
 
 function episode_(n) {
@@ -163,9 +186,10 @@ function push_(incoming) {
 
 // 定期実行が読むまとめ（④・2026-11-28）。朝のブリーフィング（news-check）が Drive の検索の抜粋だけで読めるよう小さく保つ（2,000字まで）。
 //  by_date＝今日から7日分の「その日に出る枚数」（新しいカード＋期日の来たカード・1日20枚まで＝アプリと同じ）
-//  weak＝苦手なカード（最初の答えで2回以上忘れた・多い順に10枚）＝毎週の原稿づくりが「苦手なカードからの1問」に使う
+//  weak＝苦手なカード（最初の答えで2回以上忘れた・多い順に10枚）＝毎週の原稿づくりが「苦手なカードからの1問」に使う。英単語は入れない
+//  by_date の words＝その日に出る英単語の枚数（別枠・1日10枚まで）／words_pic＝「絵が欲しい」印の付いた英単語（毎週の絵づくりが使う）
 function summary_(s) {
-  const MAX_PER_DAY = 20, DAY = 86400000;
+  const MAX_PER_DAY = 20, MAX_WORDS_PER_DAY = 10, DAY = 86400000;
   const now = new Date(), cards = s.cards || {}, del = s.minedel || {};
   const lapses = {}, lastNg = {}, days = {};
   (s.log || []).forEach(function (l) {
@@ -181,19 +205,24 @@ function summary_(s) {
   var all = Object.keys(byId).map(function (k) { return byId[k]; });
   Object.keys(s.mine || {}).forEach(function (id) { all.push(s.mine[id]); });
   all = all.filter(function (c) { return c && !del[c.id]; });
+  const wordIds = {}, words = wordsList_();
+  words.forEach(function (w) { wordIds[w.id] = 1; });
   const byDate = {};
   for (var i = 0; i < 7; i++) {
     const d = Utilities.formatDate(new Date(now.getTime() + i * DAY), TZ, 'yyyy-MM-dd');
     const end = new Date(d + 'T23:59:59+09:00');
     const fresh = all.filter(function (c) { return !cards[c.id] && c.date < d; }).length;
-    const due = Object.keys(cards).filter(function (id) { return !del[id] && new Date(cards[id].due) <= end; }).length;
+    const due = Object.keys(cards).filter(function (id) { return !del[id] && !wordIds[id] && new Date(cards[id].due) <= end; }).length;
     const total = Math.min(MAX_PER_DAY, fresh + due);
-    byDate[d] = { total: total, new: Math.min(fresh, total), review: Math.max(0, total - Math.min(fresh, total)) };
+    const wn = words.filter(function (w) { return cards[w.id] ? new Date(cards[w.id].due) <= end : w.date < d; }).length;
+    byDate[d] = { total: total, new: Math.min(fresh, total), review: Math.max(0, total - Math.min(fresh, total)), words: Math.min(MAX_WORDS_PER_DAY, wn) };
   }
-  const weak = Object.keys(lapses).filter(function (id) { return lapses[id] >= 2 && cards[id]; })
+  const weak = Object.keys(lapses).filter(function (id) { return lapses[id] >= 2 && cards[id] && !wordIds[id]; })
     .sort(function (x, y) { return lapses[y] - lapses[x] || (lastNg[y] > lastNg[x] ? 1 : -1); }).slice(0, 10)
     .map(function (id) { return { id: id, lapses: lapses[id] }; });
-  const flags = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on; }).slice(0, 20);
-  return { by_date: byDate, updated: s.updated, learned: Object.keys(cards).length, weak: weak, flags: flags,
+  const flags = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && !wordIds[id]; }).slice(0, 20);
+  const wordsPic = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && wordIds[id]; }).slice(0, 10);
+  return { by_date: byDate, updated: s.updated, learned: Object.keys(cards).filter(function (id) { return !wordIds[id]; }).length,
+           words: Object.keys(cards).filter(function (id) { return wordIds[id]; }).length, weak: weak, flags: flags, words_pic: wordsPic,
            days: Object.keys(days).sort().slice(-14) };
 }
