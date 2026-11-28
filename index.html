@@ -134,6 +134,15 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .sync span { flex: 1; }
 .listen { margin-top: 16px; } .listen audio { width: 100%; margin-top: 6px; }
 .muted { color: var(--mute); font-style: italic; }
+
+/* 英単語（2026-11-28 本人「暗記アプリに少しずつ統合していく」。Ankiの 4000 Essential English Words を苦手な語から移す） */
+.word { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clamp(40px, 13vw, 56px); line-height: 1.05; letter-spacing: .01em; word-break: break-word; }
+.ipa { font-family: 'Cormorant Garamond', 'Noto Serif', serif; font-size: 20px; margin-top: 8px; color: var(--mute); }
+.say { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; }
+.wmean { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 23px; line-height: 1.45; color: var(--blue); }
+.wex { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 20px; line-height: 1.5; margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--ink); }
+.item-q.w { font-family: 'Cormorant Garamond', serif; font-size: 22px; }
+.stat.wide { grid-column: span 2; }
 </style>
 </head>
 <body>
@@ -150,7 +159,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   const KEY = 'recall.v1';
   const MAX_PER_DAY = 20;      // 1日に出す上限（残りは明日。借金として見せない）
   const MAX_RETRY = 3;         // 忘れたカードを同じ回で出し直す回数
-  const LEECH = 4;             // これだけ忘れたら「直してほしい」に自動で印
+  const LEECH = 4;             // これだけ忘れたら「直してほしい」に自動で印（英単語は「絵が欲しい」＝毎週の自動で絵を作る）
+  const MAX_WORDS_PER_DAY = 10; // 英単語の1日の上限（教養の20枚とは別枠・本人選択 D1・N10）
   // ③GASとつなぐ：GAS_URL が空のあいだは見本モード（見本のカード・端末の中だけ）
   const GAS_URL = window.GAS_URL || '';
   const SAMPLE = !GAS_URL;
@@ -158,11 +168,23 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   const IMG_BASE = window.IMG_BASE || './img/';   // 見本の絵（GASのときは imgUrl を使う）
   let BASE = window.SAMPLE_CARDS || [];
   let EPS = window.SAMPLE_EPISODES || [];
+  // 英単語（Driveの words_*.json。本の文章なので公開リポジトリには置かず、合言葉つきでGASから取る）
+  const WORDS_STORE = 'recall.words';
+  let WORDS = window.SAMPLE_WORDS || [], wordsAt = '';
+  if (!SAMPLE) { try { const w = JSON.parse(localStorage.getItem(WORDS_STORE)); if (w && w.words) { WORDS = w.words; wordsAt = w.at || ''; } } catch (e) {} }
   if (!SAMPLE) {   // 前に取ったカードの控え（電波が無くても今日の復習ができる）
     try { const d = JSON.parse(localStorage.getItem(DATA_STORE)); if (d && d.cards) { BASE = d.cards; EPS = d.eps || []; } else { BASE = []; EPS = []; } } catch (e) { BASE = []; EPS = []; }
   }
   // 自分で足したカード（G4）は S.mine（id→カード）。番組のカードと同じ形で、ep=0・field='MINE'
-  function allCards() { return BASE.concat(Object.values(S.mine || {})); }
+  function allCards() { return BASE.concat(Object.values(S.mine || {}), WORDS); }
+  const isWord = c => c.kind === 'word';
+  // Ankiから引き継いだ覚え具合（init）を、まだ記録の無い語にだけ入れる（W2＝期限を過ぎた分は明日から少しずつ）
+  function seedWords() {
+    let n = 0;
+    WORDS.forEach(w => { if (w.init && !S.cards[w.id]) { S.cards[w.id] = Object.assign({}, w.init); n++; } });
+    if (n) save();
+    return n;
+  }
   function isFlag(id) { return !!(S.flags[id] && S.flags[id].on); }
   function setFlag(id, on) { S.flags[id] = { on: !!on, t: Date.now() }; }
   function byId(id) { return allCards().find(c => c.id === id); }
@@ -171,6 +193,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 
   // ---- 記録（端末の中） ----
   let S = load();
+  seedWords();
   function load() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
@@ -203,20 +226,22 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // ---- 今日の分 ----
   function ensureDay() {
     const t = today();
-    if (!S.day || S.day.date !== t) { S.day = { date: t, ok: 0, ng: 0, first: 0, again: [], retry: {} }; S.undo = null; save(); }
+    if (!S.day || S.day.date !== t) { S.day = { date: t, ok: 0, ng: 0, first: 0, wfirst: 0, again: [], retry: {} }; S.undo = null; save(); }
   }
-  function dueOn(dayStr) {  // その日に出るカード（新しいカード＋期日が来たカード）
+  function dueOn(dayStr, kind) {  // その日に出るカード（新しいカード＋期日が来たカード）。kind：'k'＝教養と自分のカード／'w'＝英単語／なし＝両方
     const end = endOf(dayStr), n = now();
-    const fresh = allCards().filter(c => !S.cards[c.id] && c.date < dayStr).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.ep - b.ep || (a.id < b.id ? -1 : 1));
-    const due = allCards().filter(c => S.cards[c.id] && new Date(S.cards[c.id].due) <= end)
+    const pool = allCards().filter(c => !kind || (kind === 'w') === isWord(c));
+    const fresh = pool.filter(c => !S.cards[c.id] && c.date < dayStr).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.ep - b.ep || (a.id < b.id ? -1 : 1));
+    const due = pool.filter(c => S.cards[c.id] && new Date(S.cards[c.id].due) <= end)
       .map(c => ({ c: c, r: scheduler.get_retrievability(revive(S.cards[c.id]), n, false) }))
       .sort((a, b) => a.r - b.r).map(x => x.c);   // 忘れていそうな順
     return fresh.concat(due);
   }
   function current() {
     ensureDay();
-    const room = MAX_PER_DAY - S.day.first;
-    const main = room > 0 ? dueOn(today()).slice(0, room) : [];
+    // 教養のカードを先に、そのあと英単語（別枠）
+    const room = MAX_PER_DAY - S.day.first, wroom = MAX_WORDS_PER_DAY - (S.day.wfirst || 0);
+    const main = (room > 0 ? dueOn(today(), 'k').slice(0, room) : []).concat(wroom > 0 ? dueOn(today(), 'w').slice(0, wroom) : []);
     if (main.length) return { card: main[0], retry: false, left: main.length + S.day.again.length };
     if (S.day.again.length) return { card: byId(S.day.again[0]), retry: true, left: S.day.again.length };
     return null;
@@ -230,7 +255,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       const before = S.cards[card.id] ? revive(S.cards[card.id]) : F.createEmptyCard(n);
       const res = scheduler.next(before, n, ok ? F.Rating.Good : F.Rating.Again);
       S.cards[card.id] = res.card;
-      S.day.first++;
+      if (isWord(card)) S.day.wfirst = (S.day.wfirst || 0) + 1; else S.day.first++;
       S.log.push({ id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, s: +res.card.stability.toFixed(2), d: +res.card.difficulty.toFixed(2), days: res.card.scheduled_days });
       if (ok) S.day.ok++; else { S.day.ng++; S.day.again.push(card.id); S.day.retry[card.id] = 0; }
       if (!ok && !isFlag(card.id) && S.log.filter(l => l.id === card.id && !l.ok && !l.retry).length >= LEECH) setFlag(card.id, true);
@@ -300,7 +325,17 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       try { localStorage.setItem(DATA_STORE, JSON.stringify({ cards: BASE, eps: EPS, at: r.at })); } catch (e) {}
       if (!shown) render();
       prefetchImgs();
+      if (r.wordsAt && r.wordsAt !== wordsAt) return refreshWords();
     }).catch(() => {});
+  }
+  function refreshWords() {   // 英単語は大きいので、Drive側が変わったときだけ取り直す
+    return api('words').then(r => {
+      if (!r.ok) return;
+      WORDS = r.words || []; wordsAt = r.at || '';
+      try { localStorage.setItem(WORDS_STORE, JSON.stringify({ words: WORDS, at: wordsAt })); } catch (e) {}
+      if (seedWords()) queuePush();
+      if (!shown) render();
+    });
   }
   // 今日と明日のカードの絵・新しい回の絵を、つながっているうちに端末へ取っておく（サービスワーカーに頼む・⑤）
   function prefetchImgs() {
@@ -355,7 +390,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function fieldOf(c) { return c.field === 'MINE' ? 'MINE' : (FIELD_EN[c.field] || c.field); }
 
   // ---- CARDS ----
-  function released(c) { return c.field === 'MINE' || c.date <= today(); }   // まだ放送していない回のカードは見せない
+  function released(c) { return c.field === 'MINE' || isWord(c) || c.date <= today(); }   // まだ放送していない回のカードは見せない
   function statusOf(c) {
     const s = S.cards[c.id];
     if (!s) return c.date < today() ? 'NEW' : 'FROM TOMORROW';
@@ -365,16 +400,19 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function cardList() {
     const q = query.trim().toLowerCase();
     return allCards().filter(released).filter(c => {
-      if (filter === 'fix' && !isFlag(c.id)) return false;
+      if (filter === 'fix') return isFlag(c.id) && !isWord(c) && (!q || [c.q, c.a, c.en, c.note].join(' ').toLowerCase().indexOf(q) >= 0);
       if (filter === 'mine' && c.field !== 'MINE') return false;
+      if ((filter === 'words') !== isWord(c)) return false;   // 英単語は WORDS にだけ出す（3,600語まで増えるので ALL に混ぜない）
       if (!q) return true;
-      return [c.q, c.a, c.en, c.note, c.title].join(' ').toLowerCase().indexOf(q) >= 0;
-    }).sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : 0) || a.ep - b.ep || (a.id < b.id ? -1 : 1));
+      return [c.q, c.a, c.en, c.note, c.title, c.word, c.meaning, c.example].join(' ').toLowerCase().indexOf(q) >= 0;
+    }).sort((a, b) => isWord(a) ? (a.word < b.word ? -1 : 1) : (b.date > a.date ? 1 : b.date < a.date ? -1 : 0) || a.ep - b.ep || (a.id < b.id ? -1 : 1));
   }
   function listHtml() {
     const list = cardList();
-    if (!list.length) return '<div class="empty">' + (query ? 'No cards match.' : filter === 'fix' ? 'No cards marked to fix.' : filter === 'mine' ? 'No cards of your own yet.' : 'No cards yet.') + '</div>';
-    return list.map(c => {
+    if (!list.length) return '<div class="empty">' + (query ? 'No cards match.' : filter === 'fix' ? 'No cards marked to fix.' : filter === 'mine' ? 'No cards of your own yet.' : filter === 'words' ? 'No words yet.' : 'No cards yet.') + '</div>';
+    const LIMIT = 200;   // 英単語が増えても重くならないように
+    return list.slice(0, LIMIT).map(c => {
+      if (isWord(c)) return wordItem(c);
       const open = openId === c.id;
       return '<div class="item' + (open ? ' open' : '') + '">' +
         '<button class="item-head" data-act="open" data-id="' + esc(c.id) + '">' +
@@ -391,15 +429,26 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
             (c.field === 'MINE' ? '<button class="btn small" data-act="del" data-id="' + esc(c.id) + '">DELETE</button>' : '') +
           '</div></div>' : '') +
         '</div>';
-    }).join('');
+    }).join('') + (list.length > LIMIT ? '<div class="empty">' + (list.length - LIMIT) + ' more. Search to find them.</div>' : '');
+  }
+  function wordItem(c) {
+    const open = openId === c.id;
+    return '<div class="item' + (open ? ' open' : '') + '">' +
+      '<button class="item-head" data-act="open" data-id="' + esc(c.id) + '">' +
+        '<span class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (isFlag(c.id) ? '<span class="again">PICTURE</span>' : '') + '</span>' +
+        '<span class="item-q w">' + esc(c.word) + '</span>' +
+        '<span class="item-st">' + esc(statusOf(c)) + '</span></button>' +
+      (open ? '<div class="item-body">' + wordBack(c) +
+        '<div class="item-acts">' + flagBtn(c, 'data-id="' + esc(c.id) + '"') + '</div></div>' : '') +
+      '</div>';
   }
   function renderCards() {
     if (view && view.ep) return renderEpisode(view.ep);
     if (view && view.add) return renderAdd();
-    const nFix = allCards().filter(c => isFlag(c.id)).length, nMine = Object.keys(S.mine || {}).length;
+    const nFix = allCards().filter(c => isFlag(c.id) && !isWord(c)).length, nMine = Object.keys(S.mine || {}).length;
     app.innerHTML = header(null) +
       '<div class="search"><input id="q" type="search" placeholder="Search" value="' + esc(query) + '" autocomplete="off"></div>' +
-      '<div class="filters">' + [['all', 'ALL'], ['fix', 'TO FIX' + (nFix ? ' ' + nFix : '')], ['mine', 'MINE' + (nMine ? ' ' + nMine : '')]].map(f =>
+      '<div class="filters">' + [['all', 'ALL'], ['fix', 'TO FIX' + (nFix ? ' ' + nFix : '')], ['mine', 'MINE' + (nMine ? ' ' + nMine : '')]].concat(WORDS.length ? [['words', 'WORDS ' + WORDS.length]] : []).map(f =>
         '<button class="filter' + (filter === f[0] ? ' on' : '') + '" data-act="filter" data-f="' + f[0] + '">' + f[1] + '</button>').join('') +
         '<button class="btn small add" data-act="add">+ ADD</button></div>' +
       '<div id="list">' + listHtml() + '</div><div class="grow"></div>' + footer;
@@ -464,7 +513,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const nDays = thisWeek.filter(d => done[d]).length;
     const weekLog = S.log.filter(l => !l.retry && thisWeek.indexOf(ymd(new Date(l.t))) >= 0);
     const okRate = weekLog.length ? Math.round(100 * weekLog.filter(l => l.ok).length / weekLog.length) + '%' : '—';
-    const learned = Object.keys(S.cards).length, fix = allCards().filter(c => isFlag(c.id)).length;
+    const wordIds = {}; WORDS.forEach(w => { wordIds[w.id] = 1; });
+    const learned = Object.keys(S.cards).filter(id => !wordIds[id]).length, nWords = Object.keys(S.cards).filter(id => wordIds[id]).length;
+    const fix = allCards().filter(c => isFlag(c.id) && !isWord(c)).length, pics = WORDS.filter(c => isFlag(c.id)).length;
     let h = header(null) + '<div class="card"><div class="ans-label first">THIS WEEK</div>' +
       '<div class="week">' + thisWeek.map(d => cell(d, true)).join('') + '</div>' +
       '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' this week.</div>' +
@@ -473,7 +524,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="stat"><div class="n">' + learned + '</div><div class="l">CARDS LEARNED</div></div>' +
       '<div class="stat"><div class="n">' + weekLog.length + '</div><div class="l">REVIEWS THIS WEEK</div></div>' +
       '<div class="stat"><div class="n">' + okRate + '</div><div class="l">FIRST-TRY RECALL</div></div>' +
-      '<div class="stat"><div class="n">' + fix + '</div><div class="l">MARKED TO FIX</div></div></div>' +
+      '<div class="stat"><div class="n">' + fix + '</div><div class="l">MARKED TO FIX</div></div>' +
+      (WORDS.length ? '<div class="stat"><div class="n">' + nWords + '</div><div class="l">WORDS</div></div>' +
+        '<div class="stat"><div class="n">' + pics + '</div><div class="l">PICTURES WANTED</div></div>' : '') + '</div>' +
       (SAMPLE ? '' : '<div class="sync"><span>' + esc(syncText()) + '</span><button class="btn small" data-act="sync">SYNC NOW</button></div>') +
       '<div class="grow"></div>' + footer;
     app.innerHTML = h;
@@ -486,6 +539,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const cur = current();
     if (!cur) { renderDone(); return; }
     const c = cur.card;
+    if (isWord(c)) return renderWord(cur);
     let h = header(cur.left) + '<div class="card" id="card">' +
       '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + (cur.retry ? '<span class="again">AGAIN</span>' : '') + '</div>' +
       '<div class="q">' + esc(c.q) + '</div>';
@@ -504,6 +558,47 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     }
     app.innerHTML = h;
   }
+  // ---- 英単語の画面（表＝単語・発音記号・読み上げ／裏＝意味・例文） ----
+  function sayBtn(which, label) { return '<button class="btn small say" data-act="say" data-say="' + which + '">&#9654; ' + label + '</button>'; }
+  function flagBtn(c, attr) {
+    return '<button class="btn small' + (isFlag(c.id) ? ' on' : '') + '" data-act="flag" ' + (attr || '') + '>' + (isFlag(c.id) ? 'PICTURE WANTED' : 'I WANT A PICTURE') + '</button>';
+  }
+  function wordBack(c) {
+    return '<div class="ans-label">MEANING</div><div class="wmean">' + esc(c.meaning) + '</div>' +
+      picHtml(c.img, c.credit, c.imgUrl) +
+      (c.example ? '<div class="wex">' + esc(c.example) + '</div>' : '') +
+      '<div class="item-acts">' + sayBtn('w:' + c.id, 'WORD') + (c.example ? sayBtn('e:' + c.id, 'EXAMPLE') : '') + '</div>';
+  }
+  function renderWord(cur) {
+    const c = cur.card;
+    let h = header(cur.left) + '<div class="card" id="card">' +
+      '<div class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (cur.retry ? '<span class="again">AGAIN</span>' : '') + '</div>' +
+      '<div class="word">' + esc(c.word) + '</div>' + (c.ipa ? '<div class="ipa">/' + esc(c.ipa) + '/</div>' : '');
+    if (!shown) {
+      h += '<div>' + sayBtn('w:' + c.id, 'SAY IT') + '</div><div class="hint">What does it mean? Think, then tap below.</div></div>' +
+        '<div class="grow"></div><div class="actions"><button class="btn show" data-act="show">SHOW ANSWER</button>' + undoLink() + '</div>';
+    } else {
+      h += wordBack(c) + '<div class="fix">' + flagBtn(c) + '</div></div>' +
+        '<div class="grow"></div><div class="actions"><div class="row">' +
+        '<button class="btn" data-act="ng">FORGOT</button>' +
+        '<button class="btn primary" data-act="ok">GOT IT</button></div>' + undoLink() + '</div>';
+    }
+    app.innerHTML = h;
+    if (!shown && tapped && spoken !== c.id + (cur.retry ? 'r' : '')) { spoken = c.id + (cur.retry ? 'r' : ''); speak(c.word); }   // 単語が出たら1回読む（最初の1枚は押してから＝ブラウザの決まり）
+  }
+  // 読み上げ＝スマホに入っている英語の声（本人選択 M1・無料・ネット無しでも）
+  let tapped = false, spoken = '';
+  function speak(text) {
+    try {
+      const ss = window.speechSynthesis; if (!ss || !text) return;
+      ss.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'en-US'; u.rate = 0.9;
+      const v = ss.getVoices().find(x => /^en[-_]US/i.test(x.lang)) || ss.getVoices().find(x => /^en/i.test(x.lang));
+      if (v) u.voice = v;
+      ss.speak(u);
+    } catch (e) {}
+  }
   function undoLink() { return S.undo ? '<div class="undo"><button data-act="undo">Undo</button></div>' : ''; }
 
   function renderDone() {
@@ -511,7 +606,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     // 次に出る日を探す（60日先まで）
     let nextDay = null, nextN = 0;
     for (let i = 1; i <= 60 && !nextDay; i++) {
-      const x = now(); x.setDate(x.getDate() + i); const ds = ymd(x); const n = dueOn(ds).length;
+      const x = now(); x.setDate(x.getDate() + i); const ds = ymd(x); const n = Math.min(MAX_PER_DAY, dueOn(ds, 'k').length) + Math.min(MAX_WORDS_PER_DAY, dueOn(ds, 'w').length);
       if (n) { nextDay = ds; nextN = n; }
     }
     const rest = dueOn(today()).length;   // 上限で明日に回した分
@@ -525,7 +620,13 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
 
   app.addEventListener('click', function (e) {
+    tapped = true;
     const b = e.target.closest('[data-act],[data-tab]'); if (!b) return;
+    if (b.dataset.act === 'say') {
+      const [k, id] = [b.dataset.say.slice(0, 1), b.dataset.say.slice(2)], w = byId(id);
+      if (w) speak(k === 'e' ? w.example : w.word);
+      return;
+    }
     if (b.dataset.act === 'setkey') {
       const v = document.getElementById('key').value.trim(); if (!v) return;
       try { localStorage.setItem(KEY_STORE, v); } catch (er) {}
@@ -561,7 +662,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
     else if (act === 'undo') { undo(); shown = false; }
     else if (act === 'nextday') { S.sim = (S.sim || 0) + 1; save(); shown = false; }
-    else if (act === 'reset') { if (confirm('Erase the sample records and start over?')) { localStorage.removeItem(KEY); S = load(); shown = false; } }
+    else if (act === 'reset') { if (confirm('Erase the sample records and start over?')) { localStorage.removeItem(KEY); S = load(); seedWords(); shown = false; } }
     render();
   });
 
@@ -574,7 +675,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       else navigator.serviceWorker.addEventListener('controllerchange', prefetchImgs, { once: true });
     }).catch(() => {});
   }
-  window.__recall = { state: () => S, today: today, due: d => dueOn(d).map(c => c.id) };   // 動作確認用
+  window.__recall = { state: () => S, today: today, due: (d, k) => dueOn(d, k).map(c => c.id), current: () => { const c = current(); return c && c.card.id; } };   // 動作確認用
 })();
 </script>
 </body>
