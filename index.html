@@ -130,9 +130,6 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 /* 小さく添える日本語（LOGの画面・2026-11-29 本人「英語過ぎて意味がわからない。小さく日本語を添えて」） */
 .ja { display: block; font-family: 'Shippori Mincho', serif; font-style: normal; font-weight: 500; font-size: 11px; letter-spacing: .04em; color: var(--mute); margin-top: 3px; line-height: 1.5; text-transform: none; }
 .stat.ok .ja { color: var(--card); opacity: .8; }
-.week.jaw { margin: 2px 0 0; } .week.jaw span { flex: 1; text-align: center; font-family: 'Shippori Mincho', serif; font-size: 10px; color: var(--mute); }
-.btn .ja { font-size: 10px; margin-top: 1px; letter-spacing: .04em; }
-.btn.ja2 { flex-direction: column; display: inline-flex; align-items: center; justify-content: center; line-height: 1.2; }
 .stats.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0; }
 .stats.grid .stat .n { font-size: 34px; }
 
@@ -297,11 +294,6 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (sync.busy) return 'Saving to Google…';
     if (sync.err) return 'Not saved yet (' + sync.err + ').';
     return sync.at ? 'Saved to Google · ' + en(ymd(sync.at)) + ' ' + String(sync.at.getHours()).padStart(2, '0') + ':' + String(sync.at.getMinutes()).padStart(2, '0') : 'Not saved yet.';
-  }
-  function syncJa() {
-    if (sync.busy) return 'Googleに保存しています';
-    if (sync.err) return sync.err === 'offline' ? 'まだ保存していません（電波が無い）。つながったら自動で送ります' : 'まだ保存していません（' + esc(sync.err) + '）';
-    return sync.at ? 'Googleに保存しました（' + (sync.at.getMonth() + 1) + '月' + sync.at.getDate() + '日 ' + String(sync.at.getHours()).padStart(2, '0') + ':' + String(sync.at.getMinutes()).padStart(2, '0') + '）' : 'まだ保存していません';
   }
   function share() { return { cards: S.cards, log: S.log, flags: S.flags, mine: S.mine, minedel: S.minedel }; }
   // 記録を合わせる（GASの mergeState_ と同じ決まり）
@@ -530,11 +522,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const learned = Object.keys(S.cards).filter(id => !wordIds[id]).length, nWords = Object.keys(S.cards).filter(id => wordIds[id]).length;
     const fix = allCards().filter(c => isFlag(c.id) && !isWord(c)).length, pics = WORDS.filter(c => isFlag(c.id) && !c.img).length;
     const ja = s => '<span class="ja">' + s + '</span>';
-    let h = header(null) + '<div class="card"><div class="ans-label first">THIS WEEK' + ja('今週（青＝復習した日）') + '</div>' +
+    let h = header(null) + '<div class="card"><div class="ans-label first">THIS WEEK</div>' +
       '<div class="week">' + thisWeek.map(d => cell(d, true)).join('') + '</div>' +
-      '<div class="week jaw">' + ['月', '火', '水', '木', '金', '土', '日'].map(d => '<span>' + d + '</span>').join('') + '</div>' +
-      '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' this week.' + ja('今週は' + nDays + '日、復習しました') + '</div>' +
-      '<div class="ans-label">EARLIER' + ja('その前の3週間') + '</div>' + [1, 2, 3].map(i => '<div class="week mini">' + week(i).map(d => cell(d, false)).join('') + '</div>').join('') +
+      '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' this week.</div>' +
+      '<div class="ans-label">EARLIER</div>' + [1, 2, 3].map(i => '<div class="week mini">' + week(i).map(d => cell(d, false)).join('') + '</div>').join('') +
       '</div><div class="stats grid">' +
       '<div class="stat"><div class="n">' + learned + '</div><div class="l">CARDS LEARNED' + ja('覚え始めたカード') + '</div></div>' +
       '<div class="stat"><div class="n">' + weekLog.length + '</div><div class="l">REVIEWS THIS WEEK' + ja('今週の復習の回数') + '</div></div>' +
@@ -542,7 +533,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="stat"><div class="n">' + fix + '</div><div class="l">MARKED TO FIX' + ja('直す印をつけたカード') + '</div></div>' +
       (WORDS.length ? '<div class="stat"><div class="n">' + nWords + '</div><div class="l">WORDS' + ja('覚え始めた英単語') + '</div></div>' +
         '<div class="stat"><div class="n">' + pics + '</div><div class="l">PICTURES WANTED' + ja('絵が欲しい英単語') + '</div></div>' : '') + '</div>' +
-      (SAMPLE ? '' : '<div class="sync"><span>' + esc(syncText()) + ja(syncJa()) + '</span><button class="btn small ja2" data-act="sync">SYNC NOW' + ja('今すぐ保存') + '</button></div>') +
+      (SAMPLE ? '' : '<div class="sync"><span>' + esc(syncText()) + '</span><button class="btn small" data-act="sync">SYNC NOW</button></div>') +
       '<div class="grow"></div>' + footer;
     app.innerHTML = h;
   }
