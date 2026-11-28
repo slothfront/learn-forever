@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f3ecdc">
 <title>LEARN FOREVER</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LEARN FOREVER">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700;800&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,500&display=swap" rel="stylesheet">
@@ -292,7 +299,19 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       BASE = r.cards || []; EPS = r.eps || [];
       try { localStorage.setItem(DATA_STORE, JSON.stringify({ cards: BASE, eps: EPS, at: r.at })); } catch (e) {}
       if (!shown) render();
+      prefetchImgs();
     }).catch(() => {});
+  }
+  // 今日と明日のカードの絵・新しい回の絵を、つながっているうちに端末へ取っておく（サービスワーカーに頼む・⑤）
+  function prefetchImgs() {
+    const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+    if (!sw || SAMPLE) return;
+    const urls = [];
+    const add = u => { if (u && urls.indexOf(u) < 0) urls.push(u); };
+    const tm = now(); tm.setDate(tm.getDate() + 1);
+    dueOn(today()).concat(dueOn(ymd(tm))).forEach(c => add(c.imgUrl));
+    EPS.slice(-7).forEach(e => add(e.imgUrl));
+    if (urls.length) sw.postMessage({ type: 'prefetch', urls: urls });
   }
   function startOnline() {
     if (SAMPLE || !getKey()) return;
@@ -300,6 +319,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     api('pull').then(r => { if (r.ok && r.state) { adopt(mergeState(share(), r.state)); if (!shown) render(); } }).then(push).catch(() => { sync.err = 'offline'; });
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pushTimer) push(); });
+  window.addEventListener('online', () => { if (!SAMPLE && getKey()) push(); });   // 電波が戻ったら、たまった記録をすぐ送る（⑤）
 
   function renderKey() {
     app.innerHTML = '<div class="top"><div class="brand">LEARN FOREVER</div></div>' +
@@ -386,7 +406,16 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const box = document.getElementById('q');
     box.addEventListener('input', function () { query = box.value; openId = null; document.getElementById('list').innerHTML = listHtml(); });
   }
-  const epText = {};   // 取ってきた本文（開いているあいだだけ）
+  // 取ってきた本文。端末にも新しい方から30回分を残す（電波の無い所でも読み直せるように・⑤）
+  const EP_STORE = 'recall.ep', EP_KEEP = 30;
+  const epText = (function () { try { return JSON.parse(localStorage.getItem(EP_STORE)) || {}; } catch (e) { return {}; } })();
+  function keepEp(n, text) {
+    if (!text) return;
+    epText[n] = text;
+    const ks = Object.keys(epText).map(Number).sort((a, b) => b - a).slice(EP_KEEP);
+    ks.forEach(k => { delete epText[k]; });
+    try { localStorage.setItem(EP_STORE, JSON.stringify(epText)); } catch (e) {}
+  }
   function renderEpisode(n) {
     const e = EPS.find(x => x.ep === n);
     if (!e) { view = null; return renderCards(); }
@@ -394,7 +423,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     // 取りに行くのは開いたときに1回だけ。失敗したら「電波が要る」と出して止まる（開き直すと取り直す）
     if (!text && !SAMPLE && epText[n] === undefined && !view.offline && !view.loading) {
       const v = view; v.loading = true;
-      api('ep', { n: n }).then(r => { epText[n] = r.ok ? r.ep.text : ''; }).catch(() => { v.offline = true; })
+      api('ep', { n: n }).then(r => { if (r.ok && r.ep.text) keepEp(n, r.ep.text); else epText[n] = ''; }).catch(() => { v.offline = true; })
         .then(() => { v.loading = false; if (view === v) render(); });
     }
     const paras = text ? text.split(/\n+/).filter(s => s.trim()).map(s => '<p>' + esc(s) + '</p>').join('')
@@ -538,6 +567,13 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 
   render();
   startOnline();
+  // ネット無しでも開けるように（⑤）。GitHub Pages（https）とlocalhostのときだけ
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+      if (navigator.serviceWorker.controller) prefetchImgs();
+      else navigator.serviceWorker.addEventListener('controllerchange', prefetchImgs, { once: true });
+    }).catch(() => {});
+  }
   window.__recall = { state: () => S, today: today, due: d => dueOn(d).map(c => c.id) };   // 動作確認用
 })();
 </script>
