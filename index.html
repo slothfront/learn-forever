@@ -436,7 +436,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const open = openId === c.id;
     return '<div class="item' + (open ? ' open' : '') + '">' +
       '<button class="item-head" data-act="open" data-id="' + esc(c.id) + '">' +
-        '<span class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (isFlag(c.id) ? '<span class="again">PICTURE</span>' : '') + '</span>' +
+        '<span class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (isFlag(c.id) && !c.img ? '<span class="again">PICTURE</span>' : '') + '</span>' +
         '<span class="item-q w">' + esc(c.word) + '</span>' +
         '<span class="item-st">' + esc(statusOf(c)) + '</span></button>' +
       (open ? '<div class="item-body">' + wordBack(c) +
@@ -516,7 +516,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const okRate = weekLog.length ? Math.round(100 * weekLog.filter(l => l.ok).length / weekLog.length) + '%' : '—';
     const wordIds = {}; WORDS.forEach(w => { wordIds[w.id] = 1; });
     const learned = Object.keys(S.cards).filter(id => !wordIds[id]).length, nWords = Object.keys(S.cards).filter(id => wordIds[id]).length;
-    const fix = allCards().filter(c => isFlag(c.id) && !isWord(c)).length, pics = WORDS.filter(c => isFlag(c.id)).length;
+    const fix = allCards().filter(c => isFlag(c.id) && !isWord(c)).length, pics = WORDS.filter(c => isFlag(c.id) && !c.img).length;
     let h = header(null) + '<div class="card"><div class="ans-label first">THIS WEEK</div>' +
       '<div class="week">' + thisWeek.map(d => cell(d, true)).join('') + '</div>' +
       '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' this week.</div>' +
@@ -562,6 +562,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // ---- 英単語の画面（表＝単語・発音記号・読み上げ／裏＝意味・例文） ----
   function sayBtn(which, label) { return '<button class="btn small say" data-act="say" data-say="' + which + '">&#9654; ' + label + '</button>'; }
   function flagBtn(c, attr) {
+    if (c.img) return '';   // 絵が付いた語は印を出さない（毎週の絵づくりは済み）
     return '<button class="btn small' + (isFlag(c.id) ? ' on' : '') + '" data-act="flag" ' + (attr || '') + '>' + (isFlag(c.id) ? 'PICTURE WANTED' : 'I WANT A PICTURE') + '</button>';
   }
   function wordBack(c) {

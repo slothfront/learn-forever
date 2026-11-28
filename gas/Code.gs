@@ -1,8 +1,9 @@
-/** LEARN FOREVER（世界の教養のカードを覚えるアプリ・旧仮名RECALL）の受け口 v3（2026-11-28・英単語 words_*.json を足した）
+/** LEARN FOREVER（世界の教養のカードを覚えるアプリ・旧仮名RECALL）の受け口 v4（2026-11-29・英単語の絵 wordpic_*.json）
  *  アプリ→このGASへ POST（Content-Type: text/plain）で {action, key, ...} を送る。PRACTICE NOTE と同じ形。
  *  - data  ：Drive「ポッドキャスト/教養音声原稿」の kyoyo_cards_*.json をまとめて返す（絵・音声のURLつき）
  *  - ep    ：その回の本文（kyoyo_episodes_*.json から1回分）
  *  - words ：英単語（同じフォルダの words_*.json。Ankiの 4000 Essential English Words から苦手な語の順に移す。本の文章なので公開リポジトリには置かない）
+ *            ＋ 英単語の絵（wordpic_*.json＝[{id, img}]。毎週金曜の定期実行が「絵が欲しい」印の語に作って置く）
  *  - pull  ：Googleに残した復習の記録を返す
  *  - push  ：アプリの記録を受け取り、Googleの記録と合わせて残す（合わせた結果を返す）＋ recall_summary.json を書く
  *  合言葉＝スクリプトプロパティ RECALL_KEY（sub-brainには書かない）。記録の置き場＝同じフォルダの recall_state.json */
@@ -113,14 +114,21 @@ function dataAll_() {
 
 // 英単語のファイルが変わったかの印（アプリは印が変わったときだけ words を取り直す）
 function wordsStamp_() {
-  return jsonFiles_('words_').map(function (f) { return f.getName() + '@' + f.getLastUpdated().getTime(); }).join(',');
+  return jsonFiles_('words_').concat(jsonFiles_('wordpic_')).map(function (f) { return f.getName() + '@' + f.getLastUpdated().getTime(); }).join(',');
+}
+function wordPics_() {   // id → 絵のファイル名（後のファイルが上書き）
+  const pic = {};
+  jsonFiles_('wordpic_').forEach(function (f) {
+    JSON.parse(f.getBlob().getDataAsString('UTF-8')).forEach(function (p) { if (p && p.id && p.img) pic[p.id] = p.img; });
+  });
+  return pic;
 }
 function wordsList_() {
-  const byId = {};
+  const byId = {}, pic = wordPics_();
   jsonFiles_('words_').forEach(function (f) {
     JSON.parse(f.getBlob().getDataAsString('UTF-8')).forEach(function (w) { byId[w.id] = w; });
   });
-  return Object.keys(byId).map(function (k) { return byId[k]; });
+  return Object.keys(byId).map(function (k) { const w = byId[k]; if (pic[w.id]) w.img = pic[w.id]; return w; });
 }
 function words_() {
   const cf = folder_(), imgUrl = {};
@@ -205,8 +213,8 @@ function summary_(s) {
   var all = Object.keys(byId).map(function (k) { return byId[k]; });
   Object.keys(s.mine || {}).forEach(function (id) { all.push(s.mine[id]); });
   all = all.filter(function (c) { return c && !del[c.id]; });
-  const wordIds = {}, words = wordsList_();
-  words.forEach(function (w) { wordIds[w.id] = 1; });
+  const wordIds = {}, hasPic = {}, words = wordsList_();
+  words.forEach(function (w) { wordIds[w.id] = 1; if (w.img) hasPic[w.id] = 1; });
   const byDate = {};
   for (var i = 0; i < 7; i++) {
     const d = Utilities.formatDate(new Date(now.getTime() + i * DAY), TZ, 'yyyy-MM-dd');
@@ -221,7 +229,7 @@ function summary_(s) {
     .sort(function (x, y) { return lapses[y] - lapses[x] || (lastNg[y] > lastNg[x] ? 1 : -1); }).slice(0, 10)
     .map(function (id) { return { id: id, lapses: lapses[id] }; });
   const flags = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && !wordIds[id]; }).slice(0, 20);
-  const wordsPic = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && wordIds[id]; }).slice(0, 10);
+  const wordsPic = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && wordIds[id] && !hasPic[id]; }).slice(0, 10);   // 絵がまだ無い語だけ
   return { by_date: byDate, updated: s.updated, learned: Object.keys(cards).filter(function (id) { return !wordIds[id]; }).length,
            words: Object.keys(cards).filter(function (id) { return wordIds[id]; }).length, weak: weak, flags: flags, words_pic: wordsPic,
            days: Object.keys(days).sort().slice(-14) };
