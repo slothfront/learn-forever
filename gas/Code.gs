@@ -1,4 +1,4 @@
-/** LEARN FOREVER（世界の教養のカードを覚えるアプリ・旧仮名RECALL）の受け口 v1（2026-11-28）
+/** LEARN FOREVER（世界の教養のカードを覚えるアプリ・旧仮名RECALL）の受け口 v2（2026-11-28・まとめを朝のブリーフィング用に小さく）
  *  アプリ→このGASへ POST（Content-Type: text/plain）で {action, key, ...} を送る。PRACTICE NOTE と同じ形。
  *  - data  ：Drive「ポッドキャスト/教養音声原稿」の kyoyo_cards_*.json をまとめて返す（絵・音声のURLつき）
  *  - ep    ：その回の本文（kyoyo_episodes_*.json から1回分）
@@ -161,20 +161,39 @@ function push_(incoming) {
   }
 }
 
-// 定期実行（番組の「苦手なカードからの1問」・朝のブリーフィングの枚数）が読むまとめ。カードの中身は番組の原稿から引ける id だけ
+// 定期実行が読むまとめ（④・2026-11-28）。朝のブリーフィング（news-check）が Drive の検索の抜粋だけで読めるよう小さく保つ（2,000字まで）。
+//  by_date＝今日から7日分の「その日に出る枚数」（新しいカード＋期日の来たカード・1日20枚まで＝アプリと同じ）
+//  weak＝苦手なカード（最初の答えで2回以上忘れた・多い順に10枚）＝毎週の原稿づくりが「苦手なカードからの1問」に使う
 function summary_(s) {
-  const now = new Date(), today = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
-  const end = new Date(today + 'T23:59:59+09:00');
-  const lapses = {}, lastNg = {};
-  (s.log || []).forEach(function (l) { if (!l.retry && !l.ok) { lapses[l.id] = (lapses[l.id] || 0) + 1; lastNg[l.id] = l.t; } });
-  const ids = Object.keys(s.cards || {});
-  const due = ids.filter(function (id) { return new Date(s.cards[id].due) <= end; });
-  const weak = Object.keys(lapses).filter(function (id) { return lapses[id] >= 2 && s.cards[id]; })
-    .sort(function (x, y) { return lapses[y] - lapses[x] || (lastNg[y] > lastNg[x] ? 1 : -1); }).slice(0, 20)
-    .map(function (id) { return { id: id, lapses: lapses[id], last_forgot: lastNg[id] }; });
-  const flags = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on; });
-  const days = {};
-  (s.log || []).forEach(function (l) { if (!l.retry) days[Utilities.formatDate(new Date(l.t), TZ, 'yyyy-MM-dd')] = 1; });
-  return { updated: s.updated, today: today, due_today: due.length, learned: ids.length, weak: weak, flags: flags,
-           reviewed_days: Object.keys(days).sort().slice(-60) };
+  const MAX_PER_DAY = 20, DAY = 86400000;
+  const now = new Date(), cards = s.cards || {}, del = s.minedel || {};
+  const lapses = {}, lastNg = {}, days = {};
+  (s.log || []).forEach(function (l) {
+    if (l.retry) return;
+    days[Utilities.formatDate(new Date(l.t), TZ, 'yyyy-MM-dd')] = 1;
+    if (!l.ok) { lapses[l.id] = (lapses[l.id] || 0) + 1; lastNg[l.id] = l.t; }
+  });
+  // カードの一覧は kyoyo_cards_*.json だけを読む（dataAll_ は絵・音声のURLづくりまでして重いので使わない）
+  const byId = {};
+  jsonFiles_('kyoyo_cards_').forEach(function (f) {
+    JSON.parse(f.getBlob().getDataAsString('UTF-8')).forEach(function (c) { byId[c.id] = { id: c.id, date: c.date }; });
+  });
+  var all = Object.keys(byId).map(function (k) { return byId[k]; });
+  Object.keys(s.mine || {}).forEach(function (id) { all.push(s.mine[id]); });
+  all = all.filter(function (c) { return c && !del[c.id]; });
+  const byDate = {};
+  for (var i = 0; i < 7; i++) {
+    const d = Utilities.formatDate(new Date(now.getTime() + i * DAY), TZ, 'yyyy-MM-dd');
+    const end = new Date(d + 'T23:59:59+09:00');
+    const fresh = all.filter(function (c) { return !cards[c.id] && c.date < d; }).length;
+    const due = Object.keys(cards).filter(function (id) { return !del[id] && new Date(cards[id].due) <= end; }).length;
+    const total = Math.min(MAX_PER_DAY, fresh + due);
+    byDate[d] = { total: total, new: Math.min(fresh, total), review: Math.max(0, total - Math.min(fresh, total)) };
+  }
+  const weak = Object.keys(lapses).filter(function (id) { return lapses[id] >= 2 && cards[id]; })
+    .sort(function (x, y) { return lapses[y] - lapses[x] || (lastNg[y] > lastNg[x] ? 1 : -1); }).slice(0, 10)
+    .map(function (id) { return { id: id, lapses: lapses[id] }; });
+  const flags = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on; }).slice(0, 20);
+  return { by_date: byDate, updated: s.updated, learned: Object.keys(cards).length, weak: weak, flags: flags,
+           days: Object.keys(days).sort().slice(-14) };
 }
