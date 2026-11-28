@@ -575,7 +575,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       (c.ja ? '<div class="wja">' + esc(c.ja) + '</div>' : '') +
       picHtml(c.img, c.credit, c.imgUrl) +
       (c.example ? '<div class="wex">' + esc(c.example) + '</div>' : '') +
-      '<div class="item-acts">' + sayBtn('w:' + c.id, 'WORD') + (c.example ? sayBtn('e:' + c.id, 'EXAMPLE') : '') + '</div>';
+      '<div class="item-acts">' + sayBtn('w:' + c.id, 'WORD') + (c.meaning ? sayBtn('m:' + c.id, 'MEANING') : '') + (c.example ? sayBtn('e:' + c.id, 'EXAMPLE') : '') + '</div>';
   }
   function renderWord(cur) {
     const c = cur.card;
@@ -632,7 +632,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const b = e.target.closest('[data-act],[data-tab]'); if (!b) return;
     if (b.dataset.act === 'say') {
       const [k, id] = [b.dataset.say.slice(0, 1), b.dataset.say.slice(2)], w = byId(id);
-      if (w) speak(k === 'e' ? w.example : w.word);
+      if (w) speak(k === 'e' ? w.example : k === 'm' ? w.meaning : w.word);   // m＝MEANING（英語の意味・2026-11-29 本人「MEANINGも読み上げられるようにして」）
       return;
     }
     if (b.dataset.act === 'setkey') {
