@@ -242,12 +242,21 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       .sort((a, b) => a.r - b.r).map(x => x.c);   // 忘れていそうな順
     return fresh.concat(due);
   }
+  // 同じ回のカードを続けて出さない（2026-11-29 本人「同じテーマのカードはそれぞれがヒントになってる」→両方直す）。
+  // 同じ回のカードどうしは問いと答えが近いので、続けて出すと前のカードがヒントになって思い出す練習にならない。
+  // 直前2枚と違う回のカード（英単語・別の回）を先に出し、無ければ直前1枚と違うもの、それも無ければ順番どおり。
+  // Ankiの「関連するカードを翌日に回す」と同じ考えを、1日の中で離す形にした
+  function groupOf(id) { const m = /^kyoyo-(\d+)-/.exec(id); return m ? 'ep' + m[1] : id; }
+  function pickApart(list) {
+    const recent = S.log.filter(l => !l.retry).slice(-2).map(l => groupOf(l.id)).reverse();
+    return list.find(c => recent.indexOf(groupOf(c.id)) < 0) || list.find(c => groupOf(c.id) !== recent[0]) || list[0];
+  }
   function current() {
     ensureDay();
     // 教養のカードを先に、そのあと英単語（別枠）
     const room = MAX_PER_DAY - S.day.first, wroom = MAX_WORDS_PER_DAY - (S.day.wfirst || 0);
     const main = (room > 0 ? dueOn(today(), 'k').slice(0, room) : []).concat(wroom > 0 ? dueOn(today(), 'w').slice(0, wroom) : []);
-    if (main.length) return { card: main[0], retry: false, left: main.length + S.day.again.length };
+    if (main.length) return { card: pickApart(main), retry: false, left: main.length + S.day.again.length };
     if (S.day.again.length) return { card: byId(S.day.again[0]), retry: true, left: S.day.again.length };
     return null;
   }
