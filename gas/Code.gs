@@ -196,8 +196,9 @@ function push_(incoming) {
 //  by_date＝今日から7日分の「その日に出る枚数」（新しいカード＋期日の来たカード・1日20枚まで＝アプリと同じ）
 //  weak＝苦手なカード（最初の答えで2回以上忘れた・多い順に10枚）＝毎週の原稿づくりが「苦手なカードからの1問」に使う。英単語は入れない
 //  by_date の words＝その日に出る英単語の枚数（別枠・1日10枚まで）／words_pic＝「絵が欲しい」印の付いた英単語（毎週の絵づくりが使う）
+function groupOf_(id) { const m = /^kyoyo-(\d+)-/.exec(id); return m ? 'ep' + m[1] : id; }
 function summary_(s) {
-  const MAX_PER_DAY = 20, MAX_WORDS_PER_DAY = 10, DAY = 86400000;
+  const MAX_PER_DAY = 20, MAX_WORDS_PER_DAY = 10, DAY = 86400000, SPREAD_FROM = 2;
   const now = new Date(), cards = s.cards || {}, del = s.minedel || {};
   const lapses = {}, lastNg = {}, days = {};
   (s.log || []).forEach(function (l) {
@@ -219,8 +220,20 @@ function summary_(s) {
   for (var i = 0; i < 7; i++) {
     const d = Utilities.formatDate(new Date(now.getTime() + i * DAY), TZ, 'yyyy-MM-dd');
     const end = new Date(d + 'T23:59:59+09:00');
-    const fresh = all.filter(function (c) { return !cards[c.id] && c.date < d; }).length;
-    const due = Object.keys(cards).filter(function (id) { return !del[id] && !wordIds[id] && new Date(cards[id].due) <= end; }).length;
+    const freshList = all.filter(function (c) { return !cards[c.id] && c.date < d; });
+    const fresh = freshList.length;
+    // 同じ回のカードは、3回目以降は同じ日に1枚だけ（アプリの spread と同じ決まり・2026-11-30）
+    const busy = {};
+    if (i === 0) (s.log || []).forEach(function (l) { if (!l.retry && Utilities.formatDate(new Date(l.t), TZ, 'yyyy-MM-dd') === d) busy[groupOf_(l.id)] = 1; });
+    freshList.forEach(function (c) { busy[groupOf_(c.id)] = 1; });
+    const dueIds = Object.keys(cards).filter(function (id) { return !del[id] && !wordIds[id] && new Date(cards[id].due) <= end; });
+    dueIds.forEach(function (id) { if ((cards[id].reps || 0) < SPREAD_FROM) busy[groupOf_(id)] = 1; });
+    const due = dueIds.filter(function (id) {
+      if (!/^kyoyo-\d+-/.test(id) || (cards[id].reps || 0) < SPREAD_FROM) return true;
+      const g = groupOf_(id);
+      if (busy[g]) return false;
+      busy[g] = 1; return true;
+    }).length;
     const total = Math.min(MAX_PER_DAY, fresh + due);
     const wn = words.filter(function (w) { return cards[w.id] ? new Date(cards[w.id].due) <= end : w.date < d; }).length;
     byDate[d] = { total: total, new: Math.min(fresh, total), review: Math.max(0, total - Math.min(fresh, total)), words: Math.min(MAX_WORDS_PER_DAY, wn) };

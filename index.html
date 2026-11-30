@@ -103,6 +103,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .filter { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 14px; letter-spacing: .16em; background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 6px; min-height: 44px; color: var(--ink); cursor: pointer; font-variant-numeric: lining-nums; }
 .filter.on { color: var(--blue); border-bottom-color: var(--blue); }
 .filters .add { margin-left: auto; }
+.filters.kinds { margin: -4px 0 12px; } .go { margin-top: 20px; }
 .empty { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 18px; padding: 24px 4px; color: var(--mute); }
 .item { border: 1px solid var(--ink); background: var(--card); margin-bottom: 10px; }
 .item-head { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; background: none; border: none; padding: 14px 16px; cursor: pointer; color: var(--ink); font-family: inherit; }
@@ -166,6 +167,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   const MAX_RETRY = 3;         // 忘れたカードを同じ回で出し直す回数
   const LEECH = 4;             // これだけ忘れたら「直してほしい」に自動で印（英単語は「絵が欲しい」＝毎週の自動で絵を作る）
   const MAX_WORDS_PER_DAY = 10; // 英単語の1日の上限（教養の20枚とは別枠・本人選択 D1・N10）
+  const SPREAD_FROM = 2;        // これだけ答えたカード（＝3回目以降）は、同じ回から1日に1枚だけ出す（2026-11-30 本人「１日１枚ただし、３回目以降」）
   // ③GASとつなぐ：GAS_URL が空のあいだは見本モード（見本のカード・端末の中だけ）
   const GAS_URL = window.GAS_URL || '';
   const SAMPLE = !GAS_URL;
@@ -198,6 +200,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 
   // ---- 記録（端末の中） ----
   let S = load();
+  let kind = 'all';             // TODAYの切り替え（下の queue を参照）
   seedWords();
   function load() {
     let s = null;
@@ -231,7 +234,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // ---- 今日の分 ----
   function ensureDay() {
     const t = today();
-    if (!S.day || S.day.date !== t) { S.day = { date: t, ok: 0, ng: 0, first: 0, wfirst: 0, again: [], retry: {} }; S.undo = null; save(); }
+    if (!S.day || S.day.date !== t) { S.day = { date: t, ok: 0, ng: 0, first: 0, wfirst: 0, again: [], retry: {} }; S.undo = null; kind = 'all'; save(); }
   }
   function dueOn(dayStr, kind) {  // その日に出るカード（新しいカード＋期日が来たカード）。kind：'k'＝教養と自分のカード／'w'＝英単語／なし＝両方
     const end = endOf(dayStr), n = now();
@@ -240,7 +243,26 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const due = pool.filter(c => S.cards[c.id] && new Date(S.cards[c.id].due) <= end)
       .map(c => ({ c: c, r: scheduler.get_retrievability(revive(S.cards[c.id]), n, false) }))
       .sort((a, b) => a.r - b.r).map(x => x.c);   // 忘れていそうな順
-    return fresh.concat(due);
+    return fresh.concat(spread(due, fresh, dayStr));
+  }
+  // 同じ回のカードは、3回目以降は同じ日に出さない（2026-11-30 本人「何日か後からは同じ日にならないようにしたい」「１日１枚ただし、３回目以降」）。
+  // 1回目（新しいカード）と2回目は今までどおり同じ日に出る。3回目以降のカードは、その回からその日に出るカードがほかに無いときだけ、
+  // いちばん長く待っている1枚を出す。残りは期日を変えずに持ち越すので、翌日から1枚ずつ出る（借金としては見せない）。
+  // Ankiの「関連するカードを翌日に回す」と同じ考え。英単語・自分で足したカードには回が無いのでそのまま
+  function timesOf(c) { const x = S.cards[c.id]; return x ? (x.reps || 0) : 0; }
+  function spread(due, fresh, dayStr) {
+    const busy = {}, isEp = c => /^kyoyo-\d+-/.test(c.id);
+    if (dayStr === today()) S.log.forEach(l => { if (!l.retry && ymd(new Date(l.t)) === dayStr) busy[groupOf(l.id)] = 1; });   // 今日もう答えた回
+    fresh.forEach(c => { busy[groupOf(c.id)] = 1; });
+    due.forEach(c => { if (timesOf(c) < SPREAD_FROM) busy[groupOf(c.id)] = 1; });
+    // その回から出す1枚は、期日がいちばん早いカード（＝いちばん長く待っているカード）。忘れやすい1枚がほかを何日も待たせないように
+    const pick = {};
+    due.forEach(c => {
+      if (!isEp(c) || timesOf(c) < SPREAD_FROM) return;
+      const g = groupOf(c.id);
+      if (!busy[g] && (!pick[g] || new Date(S.cards[c.id].due) < new Date(S.cards[pick[g]].due))) pick[g] = c.id;
+    });
+    return due.filter(c => !isEp(c) || timesOf(c) < SPREAD_FROM || pick[groupOf(c.id)] === c.id);
   }
   // 同じ回のカードを続けて出さない（2026-11-29 本人「同じテーマのカードはそれぞれがヒントになってる」→両方直す）。
   // 同じ回のカードどうしは問いと答えが近いので、続けて出すと前のカードがヒントになって思い出す練習にならない。
@@ -251,13 +273,20 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const recent = S.log.filter(l => !l.retry).slice(-2).map(l => groupOf(l.id)).reverse();
     return list.find(c => recent.indexOf(groupOf(c.id)) < 0) || list.find(c => groupOf(c.id) !== recent[0]) || list[0];
   }
-  function current() {
+  // TODAYの切り替え（2026-11-30 本人選択 S2・K1）：'all'＝混ぜて全部／'k'＝教養（と自分のカード）だけ／'w'＝英単語だけ。
+  // 覚えておかない＝開くたび・日が変わるたび・30分はなれて戻ったときは 'all' から（片方をやり忘れないように）
+  function queue(k) {   // その切り替えで今日これから出るカード（main＝最初の答え／again＝忘れて出し直す分）
     ensureDay();
-    // 教養のカードを先に、そのあと英単語（別枠）
     const room = MAX_PER_DAY - S.day.first, wroom = MAX_WORDS_PER_DAY - (S.day.wfirst || 0);
-    const main = (room > 0 ? dueOn(today(), 'k').slice(0, room) : []).concat(wroom > 0 ? dueOn(today(), 'w').slice(0, wroom) : []);
-    if (main.length) return { card: pickApart(main), retry: false, left: main.length + S.day.again.length };
-    if (S.day.again.length) return { card: byId(S.day.again[0]), retry: true, left: S.day.again.length };
+    // 教養のカードを先に、そのあと英単語（別枠）
+    const main = (k !== 'w' && room > 0 ? dueOn(today(), 'k').slice(0, room) : []).concat(k !== 'k' && wroom > 0 ? dueOn(today(), 'w').slice(0, wroom) : []);
+    const again = S.day.again.filter(id => { const c = byId(id); return c && (k === 'all' || (k === 'w') === isWord(c)); });
+    return { main: main, again: again, n: main.length + again.length };
+  }
+  function current() {
+    const q = queue(kind);
+    if (q.main.length) return { card: pickApart(q.main), retry: false, left: q.n };
+    if (q.again.length) return { card: byId(q.again[0]), retry: true, left: q.n };
     return null;
   }
 
@@ -275,7 +304,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       if (!ok && !isFlag(card.id) && S.log.filter(l => l.id === card.id && !l.ok && !l.retry).length >= LEECH) setFlag(card.id, true);
     } else {
       S.log.push({ id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, retry: 1 });
-      S.day.again.shift();
+      const ai = S.day.again.indexOf(card.id); if (ai >= 0) S.day.again.splice(ai, 1);
       if (!ok) { S.day.retry[card.id] = (S.day.retry[card.id] || 0) + 1; if (S.day.retry[card.id] < MAX_RETRY) S.day.again.push(card.id); }
     }
     save(); queuePush();
@@ -368,6 +397,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     api('pull').then(r => { if (r.ok && r.state) { adopt(mergeState(share(), r.state)); if (!shown) render(); } }).then(push).catch(() => { sync.err = 'offline'; });
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pushTimer) push(); });
+  let hiddenAt = 0;   // 30分はなれて戻ったら、切り替えを ALL に戻す
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 30 * 60000 && kind !== 'all') { kind = 'all'; if (tab === 'today' && !shown) render(); }
+  });
   window.addEventListener('online', () => { if (!SAMPLE && getKey()) push(); });   // 電波が戻ったら、たまった記録をすぐ送る（⑤）
 
   function renderKey() {
@@ -547,15 +581,23 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     app.innerHTML = h;
   }
 
+  // TODAYの切り替えの帯。教養と英単語の両方が残っているとき（か、絞っているとき）だけ出す
+  function kindBar() {
+    const nk = queue('k').n, nw = queue('w').n;
+    if (!(nk && nw)) return '';
+    return '<div class="filters kinds">' + [['all', 'ALL', nk + nw], ['k', 'KYOYO', nk], ['w', 'WORDS', nw]].map(f =>
+      '<button class="filter' + (kind === f[0] ? ' on' : '') + '" data-act="kind" data-k="' + f[0] + '">' + f[1] + ' ' + f[2] + '</button>').join('') + '</div>';
+  }
   function render() {
     if (!SAMPLE && !getKey()) return renderKey();
     if (tab === 'cards') return renderCards();
     if (tab === 'log') return renderLog();
+    if (kind !== 'all' && !queue(kind === 'k' ? 'w' : 'k').n) kind = 'all';   // もう片方が残っていなければ絞る意味が無い＝ALLに戻す（帯も消える）
     const cur = current();
     if (!cur) { renderDone(); return; }
     const c = cur.card;
     if (isWord(c)) return renderWord(cur);
-    let h = header(cur.left) + '<div class="card" id="card">' +
+    let h = header(cur.left) + kindBar() + '<div class="card" id="card">' +
       '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + (cur.retry ? '<span class="again">AGAIN</span>' : '') + '</div>' +
       '<div class="q">' + esc(c.q) + '</div>';
     if (!shown) {
@@ -588,7 +630,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   function renderWord(cur) {
     const c = cur.card;
-    let h = header(cur.left) + '<div class="card" id="card">' +
+    let h = header(cur.left) + kindBar() + '<div class="card" id="card">' +
       '<div class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (cur.retry ? '<span class="again">AGAIN</span>' : '') + '</div>' +
       '<div class="word">' + esc(c.word) + '</div>' + (c.ipa ? '<div class="ipa">/' + esc(c.ipa) + '/</div>' : '');
     if (!shown) {
@@ -619,6 +661,15 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function undoLink() { return S.undo ? '<div class="undo"><button data-act="undo">Undo</button></div>' : ''; }
 
   function renderDone() {
+    if (kind !== 'all') {   // 絞った方だけ終わった（もう片方が残っている）
+      const other = kind === 'k' ? 'w' : 'k', n = queue(other).n;
+      app.innerHTML = header(null) + kindBar() + '<h1>DONE.</h1>' +
+        '<div class="lead">' + (kind === 'k' ? 'No more KYOYO cards today.' : 'No more words today.') + '</div>' +
+        '<div class="next">' + n + (other === 'w' ? (n === 1 ? ' word' : ' words') : (n === 1 ? ' KYOYO card' : ' KYOYO cards')) + ' left.</div>' +
+        '<div class="go"><button class="btn show" data-act="kind" data-k="' + other + '">' + (other === 'w' ? 'GO TO WORDS' : 'GO TO KYOYO') + '</button></div>' + undoLink() +
+        '<div class="grow"></div>' + footer;
+      return;
+    }
     const d = S.day, did = d.ok + d.ng;
     // 次に出る日を探す（60日先まで）
     let nextDay = null, nextN = 0;
@@ -672,6 +723,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       if (act === 'nextday' || act === 'reset') { /* 下で扱う */ } else { render(); return; }
     }
     if (act === 'show') { shown = true; shownAt = Date.now(); }
+    else if (act === 'kind') { kind = b.dataset.k; shown = false; window.scrollTo(0, 0); }
     else if (act === 'ok' || act === 'ng') {
       if (!cur || Date.now() - shownAt < 350) return;      // 押しまちがい（二度押し）よけ
       answer(cur.card, act === 'ok', cur.retry); shown = false; window.scrollTo(0, 0);
