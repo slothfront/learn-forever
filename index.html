@@ -146,6 +146,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .say { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; }
 .wmean { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 23px; line-height: 1.45; color: var(--blue); }
 .wja { font-family: 'Shippori Mincho', serif; font-weight: 700; font-size: 19px; line-height: 1.6; margin-top: 8px; }   /* 日本語の訳語（本人「意味に日本語もつけたい」→J1 短い訳語） */
+.wexja { display: block; font-family: 'Shippori Mincho', serif; font-style: normal; font-size: 14px; line-height: 1.6; color: var(--mute); margin-top: 6px; }   /* 例文の日本語訳（2026-12-02 本人「例文の日本語訳も見たい」）。答えの画面とCARDSだけ＝表の SHOW EXAMPLE では出さない（意味が分かってしまうため） */
 .usedex { font-size: 12px; color: var(--mute); text-align: center; margin-bottom: 8px; }
 .wex { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 20px; line-height: 1.5; margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--ink); }
 .item-q.w { font-family: 'Cormorant Garamond', serif; font-size: 22px; }
@@ -457,7 +458,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       if (filter === 'mine' && c.field !== 'MINE') return false;
       if ((filter === 'words') !== isWord(c)) return false;   // 英単語は WORDS にだけ出す（3,600語まで増えるので ALL に混ぜない）
       if (!q) return true;
-      return [c.q, c.a, c.en, c.note, c.title, c.word, c.meaning, c.example, c.ja].join(' ').toLowerCase().indexOf(q) >= 0;
+      return [c.q, c.a, c.en, c.note, c.title, c.word, c.meaning, c.example, c.ja, c.exja].join(' ').toLowerCase().indexOf(q) >= 0;
     }).sort((a, b) => isWord(a) ? (a.word < b.word ? -1 : 1) : (b.date > a.date ? 1 : b.date < a.date ? -1 : 0) || a.ep - b.ep || (a.id < b.id ? -1 : 1));
   }
   function listHtml() {
@@ -630,7 +631,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     return '<div class="ans-label">MEANING</div><div class="wmean">' + esc(c.meaning) + '</div>' +
       (c.ja ? '<div class="wja">' + esc(c.ja) + '</div>' : '') +
       picHtml(c.img, c.credit, c.imgUrl) +
-      (c.example ? '<div class="wex">' + esc(c.example) + '</div>' : '') +
+      (c.example ? '<div class="wex">' + esc(c.example) + (c.exja ? '<span class="wexja">' + esc(c.exja) + '</span>' : '') + '</div>' : '') +
       '<div class="item-acts">' + sayBtn('w:' + c.id, 'WORD') + (c.meaning ? sayBtn('m:' + c.id, 'MEANING') : '') + (c.example ? sayBtn('e:' + c.id, 'EXAMPLE') : '') + '</div>';
   }
   // 英単語の表で例文を見る（2026-12-02 本人「わからない問題は例文を見て意味を考えたい。日本語の意味を知る前に」→ H1＝表にボタン・R1・J1）。
