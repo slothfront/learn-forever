@@ -146,6 +146,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .say { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; }
 .wmean { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 23px; line-height: 1.45; color: var(--blue); }
 .wja { font-family: 'Shippori Mincho', serif; font-weight: 700; font-size: 19px; line-height: 1.6; margin-top: 8px; }   /* 日本語の訳語（本人「意味に日本語もつけたい」→J1 短い訳語） */
+.usedex { font-size: 12px; color: var(--mute); text-align: center; margin-bottom: 8px; }
 .wex { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 20px; line-height: 1.5; margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--ink); }
 .item-q.w { font-family: 'Cormorant Garamond', serif; font-size: 22px; }
 .stat.wide { grid-column: span 2; }
@@ -291,15 +292,18 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
 
   // ---- 答える ----
-  function answer(card, ok, retry) {
+  // hard＝英単語で例文を見てから「思い出せた」（2026-12-02 本人選択 R1＝Ankiの Hard と同じ扱い・間隔が少し短くなる）。最初の答えのときだけ効く
+  function answer(card, ok, retry, hard) {
     const n = now();
     S.undo = { id: card.id, prev: S.cards[card.id] || null, day: JSON.parse(JSON.stringify(S.day)), logLen: S.log.length, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null };
     if (!retry) {
       const before = S.cards[card.id] ? revive(S.cards[card.id]) : F.createEmptyCard(n);
-      const res = scheduler.next(before, n, ok ? F.Rating.Good : F.Rating.Again);
+      const res = scheduler.next(before, n, ok ? (hard ? F.Rating.Hard : F.Rating.Good) : F.Rating.Again);
       S.cards[card.id] = res.card;
       if (isWord(card)) S.day.wfirst = (S.day.wfirst || 0) + 1; else S.day.first++;
-      S.log.push({ id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, s: +res.card.stability.toFixed(2), d: +res.card.difficulty.toFixed(2), days: res.card.scheduled_days });
+      const lg = { id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, s: +res.card.stability.toFixed(2), d: +res.card.difficulty.toFixed(2), days: res.card.scheduled_days };
+      if (ok && hard) lg.h = 1;
+      S.log.push(lg);
       if (ok) S.day.ok++; else { S.day.ng++; S.day.again.push(card.id); S.day.retry[card.id] = 0; }
       if (!ok && !isFlag(card.id) && S.log.filter(l => l.id === card.id && !l.ok && !l.retry).length >= LEECH) setFlag(card.id, true);
     } else {
@@ -416,6 +420,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // ---- 画面 ----
   const app = document.getElementById('app');
   let tab = 'today', shown = false, shownAt = 0;
+  let hint = '';                // 例文を見たカード（id＋出し直しなら r）。英単語の表で SHOW EXAMPLE を押したとき
   let view = null;              // CARDSの中の画面：null＝一覧／{ep:n}＝回を読む／{add:true}＝カードを足す
   let query = '', filter = 'all', openId = null;
   const esc = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
@@ -628,17 +633,26 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       (c.example ? '<div class="wex">' + esc(c.example) + '</div>' : '') +
       '<div class="item-acts">' + sayBtn('w:' + c.id, 'WORD') + (c.meaning ? sayBtn('m:' + c.id, 'MEANING') : '') + (c.example ? sayBtn('e:' + c.id, 'EXAMPLE') : '') + '</div>';
   }
+  // 英単語の表で例文を見る（2026-12-02 本人「わからない問題は例文を見て意味を考えたい。日本語の意味を知る前に」→ H1＝表にボタン・R1・J1）。
+  // 押すと例文だけが出て読み上げる。意味・訳語は SHOW ANSWER まで隠れたまま。分かる語は押さずにそのまま答えへ
+  const hintKey = cur => cur.card.id + (cur.retry ? 'r' : '');
   function renderWord(cur) {
-    const c = cur.card;
+    const c = cur.card, hinted = c.example && hint === hintKey(cur);
     let h = header(cur.left) + kindBar() + '<div class="card" id="card">' +
       '<div class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (cur.retry ? '<span class="again">AGAIN</span>' : '') + '</div>' +
       '<div class="word">' + esc(c.word) + '</div>' + (c.ipa ? '<div class="ipa">/' + esc(c.ipa) + '/</div>' : '');
     if (!shown) {
-      h += '<div>' + sayBtn('w:' + c.id, 'SAY IT') + '</div><div class="hint">What does it mean? Think, then tap below.</div></div>' +
+      h += '<div>' + sayBtn('w:' + c.id, 'SAY IT') + '</div>' +
+        (hinted ? '<div class="wex">' + esc(c.example) + '</div><div class="item-acts">' + sayBtn('e:' + c.id, 'EXAMPLE') + '</div>' +
+          '<div class="hint">Guess the meaning from the sentence, then tap below.</div></div>'
+        : '<div class="hint">What does it mean? Think, then tap below.</div>' +
+          (c.example ? '<div class="item-acts"><button class="btn small" data-act="hint">SHOW EXAMPLE</button></div>' : '') + '</div>') +
         '<div class="grow"></div><div class="actions"><button class="btn show" data-act="show">SHOW ANSWER</button>' + undoLink() + '</div>';
     } else {
       h += wordBack(c) + '<div class="fix">' + flagBtn(c) + '</div></div>' +
-        '<div class="grow"></div><div class="actions"><div class="row">' +
+        '<div class="grow"></div><div class="actions">' +
+        (hinted && !cur.retry ? '<div class="usedex">You used the example. GOT IT counts as a little hard.<span class="ja">例文を見たので、思い出せた＝少し難しかった、で記録します</span></div>' : '') +
+        '<div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
         '<button class="btn primary" data-act="ok">GOT IT</button></div>' + undoLink() + '</div>';
     }
@@ -723,13 +737,14 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       if (act === 'nextday' || act === 'reset') { /* 下で扱う */ } else { render(); return; }
     }
     if (act === 'show') { shown = true; shownAt = Date.now(); }
+    else if (act === 'hint' && cur) { hint = hintKey(cur); speak(cur.card.example); }
     else if (act === 'kind') { kind = b.dataset.k; shown = false; window.scrollTo(0, 0); }
     else if (act === 'ok' || act === 'ng') {
       if (!cur || Date.now() - shownAt < 350) return;      // 押しまちがい（二度押し）よけ
-      answer(cur.card, act === 'ok', cur.retry); shown = false; window.scrollTo(0, 0);
+      answer(cur.card, act === 'ok', cur.retry, isWord(cur.card) && !!cur.card.example && hint === hintKey(cur)); shown = false; hint = ''; window.scrollTo(0, 0);
     }
     else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
-    else if (act === 'undo') { undo(); shown = false; }
+    else if (act === 'undo') { undo(); shown = false; hint = ''; }
     else if (act === 'nextday') { S.sim = (S.sim || 0) + 1; save(); shown = false; }
     else if (act === 'reset') { if (confirm('Erase the sample records and start over?')) { localStorage.removeItem(KEY); S = load(); seedWords(); shown = false; } }
     render();
