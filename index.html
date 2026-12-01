@@ -126,6 +126,20 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .day.on { background: var(--blue); border-color: var(--blue); color: var(--card); }
 .day.today { outline: 2px solid var(--ink); outline-offset: 2px; }
 .day.future { border-style: dashed; color: var(--mute); }
+.tbars { display: flex; gap: 8px; align-items: flex-end; margin: 8px 0 4px; }
+.tcol { flex: 1; text-align: center; }
+.tnum { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 16px; line-height: 1.2; min-height: 19px; font-variant-numeric: lining-nums; }
+.tbar { display: flex; flex-direction: column; justify-content: flex-end; border-bottom: 2px solid var(--ink); }
+.tbar span { display: block; }
+.tk { background: var(--blue); }
+.tw { border: 2px solid var(--ink); border-bottom: none; background: var(--card); box-sizing: border-box; }
+.tcol.future .tbar { border-bottom-style: dotted; }
+.tday { font-weight: 700; font-size: 12px; letter-spacing: .1em; margin-top: 4px; }
+.tcol.today .tday { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
+.tlegend { display: flex; gap: 16px; flex-wrap: wrap; font-weight: 700; font-size: 13px; letter-spacing: .06em; margin-top: 10px; }
+.tlegend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
+.tlegend i.tw { border-bottom: 2px solid var(--ink); }
+.trow { display: flex; justify-content: space-between; font-size: 15px; padding: 4px 0; border-bottom: 1px solid rgba(42,37,32,.15); }
 .week.mini { gap: 6px; margin: 4px 0; } .week.mini .day { aspect-ratio: auto; height: 14px; border-width: 1px; }
 .lead.small { font-size: 19px; margin-top: 12px; }
 /* 小さく添える日本語（LOGの画面・2026-11-29 本人「英語過ぎて意味がわからない。小さく日本語を添えて」） */
@@ -558,6 +572,26 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     S.log.forEach(l => { if (!l.retry) set[ymd(new Date(l.t))] = (set[ymd(new Date(l.t))] || 0) + 1; });
     return set;
   }
+  // ---- 取り組んだ時間（2026-12-02 本人「アプリに取り組んだ時間も日々記録して見えるようにしたい」→ M1・V1・K1） ----
+  // 新しい記録は足さず、答えた時刻（S.log の t）の間隔から計算する＝2台の記録もそのまま合わさり、過去の日の分も出る。
+  // ある答えにかかった時間＝1つ前の答えからの間隔。GAP_MAX 秒より長くあいたら休憩とみなし、その1枚は
+  // その日の間隔の中央値（無ければ FIRST_SEC 秒）で数える。読み直し・CARDSを眺めた時間は入らない
+  const GAP_MAX = 180, FIRST_SEC = 20;
+  function studyTime() {   // { 'YYYY-MM-DD': { k: 秒, w: 秒 } }
+    const wordIds = {}; WORDS.forEach(w => { wordIds[w.id] = 1; });
+    const kindOf = id => (wordIds[id] || /^w-/.test(id)) ? 'w' : 'k';
+    const rows = S.log.map(l => ({ id: l.id, t: new Date(l.t) })).filter(r => !isNaN(r.t)).sort((a, b) => a.t - b.t);
+    const gaps = {}, out = {};
+    rows.forEach((r, i) => {
+      const g = i ? (r.t - rows[i - 1].t) / 1000 : Infinity;
+      r.d = ymd(r.t); r.sec = g <= GAP_MAX ? Math.max(0, g) : null;
+      if (r.sec != null) (gaps[r.d] = gaps[r.d] || []).push(r.sec);
+    });
+    const med = d => { const a = (gaps[d] || []).slice().sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : FIRST_SEC; };
+    rows.forEach(r => { const o = out[r.d] = out[r.d] || { k: 0, w: 0 }; o[kindOf(r.id)] += r.sec != null ? r.sec : med(r.d); });
+    return out;
+  }
+  function mins(sec) { const m = Math.round(sec / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
   function mondayOf(d) { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
   function renderLog() {
     const done = daysReviewed(), t = today(), mon = mondayOf(now());
@@ -575,7 +609,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="week">' + thisWeek.map(d => cell(d, true)).join('') + '</div>' +
       '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' this week.</div>' +
       '<div class="ans-label">EARLIER</div>' + [1, 2, 3].map(i => '<div class="week mini">' + week(i).map(d => cell(d, false)).join('') + '</div>').join('') +
-      '</div><div class="stats grid">' +
+      '</div>' + timeCard(thisWeek, week, t) + '<div class="stats grid">' +
       '<div class="stat"><div class="n">' + learned + '</div><div class="l">CARDS LEARNED' + ja('覚え始めたカード') + '</div></div>' +
       '<div class="stat"><div class="n">' + weekLog.length + '</div><div class="l">REVIEWS THIS WEEK' + ja('今週の復習の回数') + '</div></div>' +
       '<div class="stat"><div class="n">' + okRate + '</div><div class="l">FIRST-TRY RECALL' + ja('1回目で思い出せた割合（今週）') + '</div></div>' +
@@ -587,6 +621,27 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     app.innerHTML = h;
   }
 
+  // LOGの「今週の時間」：曜日ごとの棒（KYOYO＝青の塗り／WORDS＝枠だけ。色だけで分けない）・週の合計と内訳・前の3週の合計
+  function timeCard(thisWeek, week, t) {
+    const st = studyTime(), sum = ds => ds.reduce((a, d) => { const o = st[d] || { k: 0, w: 0 }; a.k += o.k; a.w += o.w; return a; }, { k: 0, w: 0 });
+    const tot = sum(thisWeek), max = Math.max(60, ...thisWeek.map(d => st[d] ? st[d].k + st[d].w : 0));
+    const ja = s => '<span class="ja">' + s + '</span>';
+    const col = (d, i) => {
+      const o = st[d] || { k: 0, w: 0 }, all = o.k + o.w, H = 72;
+      const hk = all ? Math.max(o.k ? 2 : 0, Math.round(H * o.k / max)) : 0, hw = all ? Math.max(o.w ? 2 : 0, Math.round(H * o.w / max)) : 0;
+      return '<div class="tcol' + (d === t ? ' today' : '') + (d > t ? ' future' : '') + '">' +
+        '<div class="tnum">' + (d > t ? '' : Math.round(all / 60)) + '</div>' +
+        '<div class="tbar" style="height:' + H + 'px">' + (hw ? '<span class="tw" style="height:' + hw + 'px"></span>' : '') + (hk ? '<span class="tk" style="height:' + hk + 'px"></span>' : '') + '</div>' +
+        '<div class="tday">' + ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i] + '</div></div>';
+    };
+    return '<div class="card"><div class="ans-label first">TIME THIS WEEK' + ja('今週の取り組んだ時間（分）') + '</div>' +
+      '<div class="tbars">' + thisWeek.map(col).join('') + '</div>' +
+      '<div class="tlegend"><span><i class="tk"></i>KYOYO ' + mins(tot.k) + '</span><span><i class="tw"></i>WORDS ' + mins(tot.w) + '</span></div>' +
+      '<div class="lead small">' + mins(tot.k + tot.w) + ' this week.' + ja('今週の合計') + '</div>' +
+      '<div class="ans-label">EARLIER' + ja('前の週の合計') + '</div>' +
+      [1, 2, 3].map(i => { const w = week(i), s2 = sum(w); return '<div class="trow"><span>' + en(w[0]).slice(5) + ' –</span><span>' + mins(s2.k + s2.w) + '</span></div>'; }).join('') +
+      '</div>';
+  }
   // TODAYの切り替えの帯。教養と英単語の両方が残っているとき（か、絞っているとき）だけ出す
   function kindBar() {
     const nk = queue('k').n, nw = queue('w').n;
@@ -697,6 +752,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="lead">' + (did ? "That's all for today." : 'No cards today.') + '</div>';
     if (did) h += '<div class="stats"><div class="stat ok"><div class="n">' + d.ok + '</div><div class="l">GOT IT</div></div>' +
       '<div class="stat"><div class="n">' + d.ng + '</div><div class="l">FORGOT</div></div></div>';
+    const td = studyTime()[today()];
+    if (td && td.k + td.w) h += '<div class="next">Today: ' + mins(td.k + td.w) + ' (KYOYO ' + mins(td.k) + ' · WORDS ' + mins(td.w) + ').<span class="ja">今日取り組んだ時間</span></div>';
     h += '<div class="next">' + (rest ? rest + (rest === 1 ? ' more card moves' : ' more cards move') + ' to tomorrow.' : (nextDay ? 'Next: ' + nextN + (nextN === 1 ? ' card' : ' cards') + ' on ' + en(nextDay) + '.' : 'New cards appear when the next episode arrives.')) + '</div>' +
       undoLink() + '<div class="grow"></div>' + footer;
     app.innerHTML = h;
