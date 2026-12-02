@@ -719,7 +719,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + '</div>' +
       '<div class="q">' + esc(c.q) + '</div>';
     if (!shown) {
-      h += '<div class="hint">Say the answer in your head, then tap below.</div></div>' +
+      h += '<div class="hint">Say the answer in your head, then tap the lower half.</div></div>' +
         '<div class="grow"></div><div class="actions"><button class="btn show" data-act="show">SHOW ANSWER</button>' + undoLink() + '</div>';
     } else {
       h += '<div class="ans-label">ANSWER</div><div><span class="a">' + esc(c.a) + '</span></div>' +
@@ -758,10 +758,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (!shown) {
       h += '<div>' + sayBtn('w:' + c.id, 'SAY IT') + '</div>' +
         (hinted ? '<div class="wex">' + esc(c.example) + '</div><div class="item-acts">' + sayBtn('e:' + c.id, 'EXAMPLE') + '</div>' +
-          '<div class="hint">Guess the meaning from the sentence, then tap below.</div></div>'
-        : '<div class="hint">What does it mean? Think, then tap below.</div>' +
-          (c.example ? '<div class="item-acts"><button class="btn small" data-act="hint">SHOW EXAMPLE</button></div>' : '') + '</div>') +
-        '<div class="grow"></div><div class="actions"><button class="btn show" data-act="show">SHOW ANSWER</button>' + undoLink() + '</div>';
+          '<div class="hint">Guess the meaning from the sentence, then tap the lower half.</div></div>'
+        : '<div class="hint">What does it mean? Think, then tap the lower half.</div></div>') +
+        // 一番下の大きなボタン＝例文がまだなら SHOW EXAMPLE、出したら（例文の無い語も）SHOW ANSWER（2026-12-02 本人 L1）
+        '<div class="grow"></div><div class="actions">' + (c.example && !hinted ? '<button class="btn show" data-act="hint">SHOW EXAMPLE</button>' : '<button class="btn show" data-act="show">SHOW ANSWER</button>') + undoLink() + '</div>';
     } else {
       h += wordBack(c) + '<div class="fix">' + flagBtn(c) + '</div></div>' +
         '<div class="grow"></div><div class="actions">' +
@@ -817,9 +817,19 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     app.innerHTML = h;
   }
 
+  // 触る場所で答える（2026-12-02 本人「画面下半分はどこ触ってもshow answer」「答えだした後は画面の右側をタッチでgot it、左側でforgot」）。
+  // TODAYのカードの画面だけ。ボタン・リンク・入力欄はそれぞれの動きのまま。カードより上（見出し・タブ・帯）は何もしない。
+  // 表＝画面の下半分で SHOW ANSWER／答え＝右半分で GOT IT・左半分で FORGOT（押しまちがいよけの0.35秒はボタンと同じ）
+  function zoneAct(e) {
+    if (tab !== 'today' || e.target.closest('a,button,input,textarea,select,label')) return null;
+    const card = document.getElementById('card'); if (!card || e.clientY < card.getBoundingClientRect().top) return null;
+    if (!shown) return e.clientY > window.innerHeight / 2 ? 'show' : null;
+    return e.clientX > window.innerWidth / 2 ? 'ok' : 'ng';
+  }
   app.addEventListener('click', function (e) {
     tapped = true;
-    const b = e.target.closest('[data-act],[data-tab]'); if (!b) return;
+    let b = e.target.closest('[data-act],[data-tab]');
+    if (!b) { const z = zoneAct(e); if (!z) return; b = { dataset: { act: z } }; }
     if (b.dataset.act === 'say') {
       const [k, id] = [b.dataset.say.slice(0, 1), b.dataset.say.slice(2)], w = byId(id);
       if (w) speak(k === 'e' ? w.example : k === 'm' ? w.meaning : w.word);   // m＝MEANING（英語の意味・2026-11-29 本人「MEANINGも読み上げられるようにして」）
