@@ -165,6 +165,14 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .morebtns { display: flex; gap: 10px; margin-top: 8px; } .morebtns .btn { flex: 1; }
 .morenote { font-size: 13px; color: var(--mute); line-height: 1.6; margin-top: 10px; }
 .go .btn + .btn { margin-left: 10px; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); top: 12px; z-index: 20; width: calc(100% - 32px); max-width: 480px; display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; min-height: 48px; border: 2px solid var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.toast[hidden] { display: none; }
+.toast.ok { background: var(--blue); border-color: var(--blue); color: var(--card); }
+.toast.ng { background: var(--card); color: var(--ink); }
+.toast b { font-family: 'Cormorant Garamond', serif; font-size: 17px; letter-spacing: .1em; white-space: nowrap; }
+.toast .tl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast u { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 16px; }
 .usedex { font-size: 12px; color: var(--mute); text-align: center; margin-bottom: 8px; }
 .wex { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 20px; line-height: 1.5; margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--ink); }
 .item-q.w { font-family: 'Cormorant Garamond', serif; font-size: 22px; }
@@ -173,6 +181,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 </head>
 <body>
 <div class="app" id="app"></div>
+<button class="toast" id="toast" type="button" hidden></button>
 
 <script src="./ts-fsrs-5.4.2.umd.js"></script>
 <script src="./config.js"></script>
@@ -817,6 +826,26 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     app.innerHTML = h;
   }
 
+  // 答えたことを知らせる（2026-12-02 本人「画面をタッチしたときに正しく選べたか不安になる」→ F1・F2）
+  // F1＝次の画面の上に「✓ GOT IT · 単語」「✕ FORGOT · 問い」を1.5秒。押すとそのまま戻す（Undo）
+  // F2＝振動：GOT IT＝短く1回／FORGOT＝短く2回（Androidのブラウザ。マナーモードでは震えないことがある）
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null, toastFor = '';
+  function feedback(card, ok) {
+    try { if (navigator.vibrate) navigator.vibrate(ok ? 35 : [35, 90, 35]); } catch (e) {}
+    const label = isWord(card) ? card.word : (card.q || '');
+    toastFor = card.id;
+    toastEl.className = 'toast ' + (ok ? 'ok' : 'ng');
+    toastEl.innerHTML = '<b>' + (ok ? '&#10003; GOT IT' : '&#10005; FORGOT') + '</b><span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span><u>Undo</u>';
+    toastEl.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 1500);
+  }
+  function hideToast() { toastEl.hidden = true; clearTimeout(toastTimer); }
+  toastEl.addEventListener('click', function () {
+    hideToast();
+    if (S.undo && S.undo.id === toastFor) { undo(); shown = false; hint = ''; render(); }
+  });
+
   // 触る場所で答える（2026-12-02 本人「画面下半分はどこ触ってもshow answer」「答えだした後は画面の右側をタッチでgot it、左側でforgot」）。
   // TODAYのカードの画面だけ。ボタン・リンク・入力欄はそれぞれの動きのまま。カードより上（見出し・タブ・帯）は何もしない。
   // 表＝画面の下半分で SHOW ANSWER／答え＝右半分で GOT IT・左半分で FORGOT（押しまちがいよけの0.35秒はボタンと同じ）
@@ -872,9 +901,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       if (cur.practice) practiceAnswer(cur.card, act === 'ok');
       else answer(cur.card, act === 'ok', cur.retry, isWord(cur.card) && !!cur.card.example && hint === hintKey(cur));
       shown = false; hint = ''; window.scrollTo(0, 0);
+      feedback(cur.card, act === 'ok');
     }
     else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
-    else if (act === 'undo') { undo(); shown = false; hint = ''; }
+    else if (act === 'undo') { undo(); shown = false; hint = ''; hideToast(); }
     else if (act === 'nextday') { S.sim = (S.sim || 0) + 1; save(); shown = false; }
     else if (act === 'reset') { if (confirm('Erase the sample records and start over?')) { localStorage.removeItem(KEY); S = load(); seedWords(); shown = false; } }
     render();
