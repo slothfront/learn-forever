@@ -328,7 +328,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   //   （retry のログは苦手の数え・まとめ・LOGの回数に入らない決まり＝GASも同じ。取り組んだ時間には入る）
   const MORE_BATCH = 10;
   let more = null;              // { kind: 'all'|'k'|'w', start: その回を始めたときのログの長さ }
-  function moreDone() { return more ? S.log.length - more.start : 0; }
+  // その回で答えた枚数（出し直しは数えない。練習は retry:1 でも p:1 なので数える）
+  function moreDone() { return more ? S.log.slice(more.start).filter(l => !l.retry || l.p).length : 0; }
+  // その回で忘れた EXTRA のカード（今日の出し直しの列）。10枚が終わったあと（出すカードが尽きたときも）まとめてもう一度出す
+  // （2026-12-02 本人「moreのとき一回間違えたら、その問題だけになるのなぜ？」＝前は MORE が終わって同じ1枚だけが続いた）
+  function moreAgain() { const k = more.kind; return S.day.again.filter(id => { const c = byId(id); return c && (k === 'all' || (k === 'w') === isWord(c)); }); }
   function moreSeen() { const o = {}; S.log.slice(more.start).forEach(l => { o[l.id] = 1; }); return o; }
   function practicePool(k) {
     const n = now(), t = today(), seen = more ? moreSeen() : {}, answeredToday = {};
@@ -338,13 +342,15 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       .sort((a, b) => a.t - b.t || a.r - b.r).map(x => x.c);
   }
   function moreCurrent() {
-    const left = MORE_BATCH - moreDone();
-    if (left <= 0) return null;
-    const seen = moreSeen(), k = more.kind === 'all' ? undefined : more.kind;
-    const extra = dueOn(today(), k).filter(c => !seen[c.id]);   // ①上限で明日に回った分（同じ回を離す決まりもそのまま）
-    if (extra.length) return { card: extra[0], retry: false, extra: true, left: left };
-    const pool = practicePool(more.kind);
-    if (pool.length) return { card: pool[0], retry: false, practice: true, left: left };
+    const left = MORE_BATCH - moreDone(), again = moreAgain();
+    if (left > 0) {
+      const seen = moreSeen(), k = more.kind === 'all' ? undefined : more.kind;
+      const extra = dueOn(today(), k).filter(c => !seen[c.id]);   // ①上限で明日に回った分（同じ回を離す決まりもそのまま）
+      if (extra.length) return { card: extra[0], retry: false, extra: true, left: left + again.length };
+      const pool = practicePool(more.kind);
+      if (pool.length) return { card: pool[0], retry: false, practice: true, left: left + again.length };
+    }
+    if (again.length) return { card: byId(again[0]), retry: true, left: again.length };
     return null;
   }
   function practiceAnswer(card, ok) {
@@ -719,7 +725,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (tab === 'cards') return renderCards();
     if (tab === 'log') return renderLog();
     if (kind !== 'all' && !queue(kind === 'k' ? 'w' : 'k').n) kind = 'all';   // もう片方が残っていなければ絞る意味が無い＝ALLに戻す（帯も消える）
-    if (more && current()) more = null;   // 今日の分がまた出てきた（出し直し・戻す）ら、そちらが先
+    if (more && S.log.length < more.start) more = null;   // MOREを始める前の答えまで戻した＝今日の分に戻る
     const cur = more ? moreCurrent() : current();
     if (!cur) { if (more) renderMoreEnd(); else renderDone(); return; }
     const c = cur.card;
