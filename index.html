@@ -161,6 +161,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .wmean { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 23px; line-height: 1.45; color: var(--blue); }
 .wja { font-family: 'Shippori Mincho', serif; font-weight: 700; font-size: 19px; line-height: 1.6; margin-top: 8px; }   /* 日本語の訳語（本人「意味に日本語もつけたい」→J1 短い訳語） */
 .wexja { display: block; font-family: 'Shippori Mincho', serif; font-style: normal; font-size: 14px; line-height: 1.6; color: var(--mute); margin-top: 6px; }   /* 例文の日本語訳（2026-12-02 本人「例文の日本語訳も見たい」）。答えの画面とCARDSだけ＝表の SHOW EXAMPLE では出さない（意味が分かってしまうため） */
+.morebox { margin-top: 22px; border-top: 1px solid var(--ink); padding-top: 4px; }
+.morebtns { display: flex; gap: 10px; margin-top: 8px; } .morebtns .btn { flex: 1; }
+.morenote { font-size: 13px; color: var(--mute); line-height: 1.6; margin-top: 10px; }
+.go .btn + .btn { margin-left: 10px; }
 .usedex { font-size: 12px; color: var(--mute); text-align: center; margin-bottom: 8px; }
 .wex { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 20px; line-height: 1.5; margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--ink); }
 .item-q.w { font-family: 'Cormorant Garamond', serif; font-size: 22px; }
@@ -250,7 +254,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // ---- 今日の分 ----
   function ensureDay() {
     const t = today();
-    if (!S.day || S.day.date !== t) { S.day = { date: t, ok: 0, ng: 0, first: 0, wfirst: 0, again: [], retry: {} }; S.undo = null; kind = 'all'; save(); }
+    if (!S.day || S.day.date !== t) { S.day = { date: t, ok: 0, ng: 0, first: 0, wfirst: 0, again: [], retry: {} }; S.undo = null; kind = 'all'; more = null; save(); }
   }
   function dueOn(dayStr, kind) {  // その日に出るカード（新しいカード＋期日が来たカード）。kind：'k'＝教養と自分のカード／'w'＝英単語／なし＝両方
     const end = endOf(dayStr), n = now();
@@ -307,6 +311,57 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
 
   // ---- 答える ----
+  // ---- 暇なときの復習 MORE（2026-12-02 本人「暇なときに復習できるようにしてほしい」→ R3・C1・B1） ----
+  // 今日の分が終わったあと DONE の画面から入る。1回 MORE_BATCH 枚。
+  // ①まず上限で明日に回ったカード（期日が来ている＝今やって損がない）をふつうに答えて記録する
+  // ②それも無くなったら「練習」：一度でも答えたカードを、いま思い出せる見込みの低い順に（今日もう答えたカードは後ろへ）。
+  //   練習の答えは間隔の計算（FSRS）に入れない＝次に出る日は変わらない。ログには retry:1・p:1 で残す
+  //   （retry のログは苦手の数え・まとめ・LOGの回数に入らない決まり＝GASも同じ。取り組んだ時間には入る）
+  const MORE_BATCH = 10;
+  let more = null;              // { kind: 'all'|'k'|'w', start: その回を始めたときのログの長さ }
+  function moreDone() { return more ? S.log.length - more.start : 0; }
+  function moreSeen() { const o = {}; S.log.slice(more.start).forEach(l => { o[l.id] = 1; }); return o; }
+  function practicePool(k) {
+    const n = now(), t = today(), seen = more ? moreSeen() : {}, answeredToday = {};
+    S.log.forEach(l => { if (ymd(new Date(l.t)) === t) answeredToday[l.id] = 1; });
+    return allCards().filter(c => S.cards[c.id] && (k === 'all' || (k === 'w') === isWord(c)) && !seen[c.id])
+      .map(c => ({ c: c, r: scheduler.get_retrievability(revive(S.cards[c.id]), n, false), t: answeredToday[c.id] ? 1 : 0 }))
+      .sort((a, b) => a.t - b.t || a.r - b.r).map(x => x.c);
+  }
+  function moreCurrent() {
+    const left = MORE_BATCH - moreDone();
+    if (left <= 0) return null;
+    const seen = moreSeen(), k = more.kind === 'all' ? undefined : more.kind;
+    const extra = dueOn(today(), k).filter(c => !seen[c.id]);   // ①上限で明日に回った分（同じ回を離す決まりもそのまま）
+    if (extra.length) return { card: extra[0], retry: false, extra: true, left: left };
+    const pool = practicePool(more.kind);
+    if (pool.length) return { card: pool[0], retry: false, practice: true, left: left };
+    return null;
+  }
+  function practiceAnswer(card, ok) {
+    S.undo = { id: card.id, prev: S.cards[card.id] || null, day: JSON.parse(JSON.stringify(S.day)), logLen: S.log.length, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null };
+    S.log.push({ id: card.id, t: now().toISOString(), ok: ok ? 1 : 0, retry: 1, p: 1 });
+    save(); queuePush();
+  }
+  function renderMoreEnd() {   // 10枚やった／もう出すカードが無い
+    const k = more.kind, any = moreCurrentFor(k);
+    app.innerHTML = header(null) + '<h1>' + (moreDone() ? 'NICE.' : 'NO<br>CARDS.') + '</h1>' +
+      '<div class="lead">' + (moreDone() ? moreDone() + ' more ' + (moreDone() === 1 ? 'card' : 'cards') + ' done.' : 'Nothing more to review here.') + '</div>' +
+      '<div class="go">' + (any ? '<button class="btn show" data-act="more" data-k="' + k + '">10 MORE</button>' : '') +
+      '<button class="btn" data-act="moreend">FINISH</button></div>' + undoLink() + '<div class="grow"></div>' + footer;
+  }
+  function moreCurrentFor(k) {   // その種類でまだ出せるカードがあるか（MORE のボタンを出すかどうか）
+    const keep = more; more = { kind: k, start: S.log.length };
+    const r = moreCurrent(); more = keep; return !!r;
+  }
+  function moreButtons() {
+    const ks = [['all', 'ALL'], ['k', 'KYOYO'], ['w', 'WORDS']].filter(f => moreCurrentFor(f[0]));
+    if (!ks.length) return '';
+    return '<div class="morebox"><div class="ans-label first">MORE' + '<span class="ja">暇なときの復習（1回10枚）</span></div>' +
+      '<div class="morebtns">' + ks.map(f => '<button class="btn" data-act="more" data-k="' + f[0] + '">' + f[1] + '</button>').join('') + '</div>' +
+      '<div class="morenote">Cards that moved to tomorrow come first. Then practice: it does not change when cards come back.<span class="ja">明日に回ったカードが先。そのあとは練習（次に出る日は変わりません）</span></div></div>';
+  }
+
   // hard＝英単語で例文を見てから「思い出せた」（2026-12-02 本人選択 R1＝Ankiの Hard と同じ扱い・間隔が少し短くなる）。最初の答えのときだけ効く
   function answer(card, ok, retry, hard) {
     const n = now();
@@ -644,6 +699,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   // TODAYの切り替えの帯。教養と英単語の両方が残っているとき（か、絞っているとき）だけ出す
   function kindBar() {
+    if (more) return '';
     const nk = queue('k').n, nw = queue('w').n;
     if (!(nk && nw)) return '';
     return '<div class="filters kinds">' + [['all', 'ALL', nk + nw], ['k', 'KYOYO', nk], ['w', 'WORDS', nw]].map(f =>
@@ -654,12 +710,13 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (tab === 'cards') return renderCards();
     if (tab === 'log') return renderLog();
     if (kind !== 'all' && !queue(kind === 'k' ? 'w' : 'k').n) kind = 'all';   // もう片方が残っていなければ絞る意味が無い＝ALLに戻す（帯も消える）
-    const cur = current();
-    if (!cur) { renderDone(); return; }
+    if (more && current()) more = null;   // 今日の分がまた出てきた（出し直し・戻す）ら、そちらが先
+    const cur = more ? moreCurrent() : current();
+    if (!cur) { if (more) renderMoreEnd(); else renderDone(); return; }
     const c = cur.card;
     if (isWord(c)) return renderWord(cur);
     let h = header(cur.left) + kindBar() + '<div class="card" id="card">' +
-      '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + (cur.retry ? '<span class="again">AGAIN</span>' : '') + '</div>' +
+      '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + '</div>' +
       '<div class="q">' + esc(c.q) + '</div>';
     if (!shown) {
       h += '<div class="hint">Say the answer in your head, then tap below.</div></div>' +
@@ -691,11 +748,12 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   // 英単語の表で例文を見る（2026-12-02 本人「わからない問題は例文を見て意味を考えたい。日本語の意味を知る前に」→ H1＝表にボタン・R1・J1）。
   // 押すと例文だけが出て読み上げる。意味・訳語は SHOW ANSWER まで隠れたまま。分かる語は押さずにそのまま答えへ
+  function moreTag(cur) { return cur.practice ? '<span class="again">PRACTICE</span>' : cur.extra ? '<span class="again">EXTRA</span>' : ''; }
   const hintKey = cur => cur.card.id + (cur.retry ? 'r' : '');
   function renderWord(cur) {
     const c = cur.card, hinted = c.example && hint === hintKey(cur);
     let h = header(cur.left) + kindBar() + '<div class="card" id="card">' +
-      '<div class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (cur.retry ? '<span class="again">AGAIN</span>' : '') + '</div>' +
+      '<div class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + '</div>' +
       '<div class="word">' + esc(c.word) + '</div>' + (c.ipa ? '<div class="ipa">/' + esc(c.ipa) + '/</div>' : '');
     if (!shown) {
       h += '<div>' + sayBtn('w:' + c.id, 'SAY IT') + '</div>' +
@@ -707,7 +765,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     } else {
       h += wordBack(c) + '<div class="fix">' + flagBtn(c) + '</div></div>' +
         '<div class="grow"></div><div class="actions">' +
-        (hinted && !cur.retry ? '<div class="usedex">You used the example. GOT IT counts as a little hard.<span class="ja">例文を見たので、思い出せた＝少し難しかった、で記録します</span></div>' : '') +
+        (hinted && !cur.retry && !cur.practice ? '<div class="usedex">You used the example. GOT IT counts as a little hard.<span class="ja">例文を見たので、思い出せた＝少し難しかった、で記録します</span></div>' : '') +
         '<div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
         '<button class="btn primary" data-act="ok">GOT IT</button></div>' + undoLink() + '</div>';
@@ -753,9 +811,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (did) h += '<div class="stats"><div class="stat ok"><div class="n">' + d.ok + '</div><div class="l">GOT IT</div></div>' +
       '<div class="stat"><div class="n">' + d.ng + '</div><div class="l">FORGOT</div></div></div>';
     const td = studyTime()[today()];
-    if (td && td.k + td.w) h += '<div class="next">Today: ' + mins(td.k + td.w) + ' (KYOYO ' + mins(td.k) + ' · WORDS ' + mins(td.w) + ').<span class="ja">今日取り組んだ時間</span></div>';
+    if (td && Math.round((td.k + td.w) / 60)) h += '<div class="next">Today: ' + mins(td.k + td.w) + ' (KYOYO ' + mins(td.k) + ' · WORDS ' + mins(td.w) + ').<span class="ja">今日取り組んだ時間</span></div>';
     h += '<div class="next">' + (rest ? rest + (rest === 1 ? ' more card moves' : ' more cards move') + ' to tomorrow.' : (nextDay ? 'Next: ' + nextN + (nextN === 1 ? ' card' : ' cards') + ' on ' + en(nextDay) + '.' : 'New cards appear when the next episode arrives.')) + '</div>' +
-      undoLink() + '<div class="grow"></div>' + footer;
+      undoLink() + moreButtons() + '<div class="grow"></div>' + footer;
     app.innerHTML = h;
   }
 
@@ -774,7 +832,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     }
     if (b.dataset.act === 'sync') { push(); return; }
     if (b.dataset.tab) { tab = b.dataset.tab; view = null; openId = null; render(); window.scrollTo(0, 0); return; }
-    const act = b.dataset.act, cur = tab === 'today' ? current() : null;
+    const act = b.dataset.act, cur = tab === 'today' ? (more ? moreCurrent() : current()) : null;
     if (tab === 'cards') {
       const id = b.dataset.id;
       if (act === 'open') { openId = openId === id ? null : id; document.getElementById('list').innerHTML = listHtml(); return; }
@@ -796,10 +854,14 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     }
     if (act === 'show') { shown = true; shownAt = Date.now(); }
     else if (act === 'hint' && cur) { hint = hintKey(cur); speak(cur.card.example); }
+    else if (act === 'more') { more = { kind: b.dataset.k, start: S.log.length }; shown = false; hint = ''; window.scrollTo(0, 0); }
+    else if (act === 'moreend') { more = null; window.scrollTo(0, 0); }
     else if (act === 'kind') { kind = b.dataset.k; shown = false; window.scrollTo(0, 0); }
     else if (act === 'ok' || act === 'ng') {
       if (!cur || Date.now() - shownAt < 350) return;      // 押しまちがい（二度押し）よけ
-      answer(cur.card, act === 'ok', cur.retry, isWord(cur.card) && !!cur.card.example && hint === hintKey(cur)); shown = false; hint = ''; window.scrollTo(0, 0);
+      if (cur.practice) practiceAnswer(cur.card, act === 'ok');
+      else answer(cur.card, act === 'ok', cur.retry, isWord(cur.card) && !!cur.card.example && hint === hintKey(cur));
+      shown = false; hint = ''; window.scrollTo(0, 0);
     }
     else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
     else if (act === 'undo') { undo(); shown = false; hint = ''; }
