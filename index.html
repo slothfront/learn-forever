@@ -181,6 +181,42 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .wex { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 20px; line-height: 1.5; margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--ink); }
 .item-q.w { font-family: 'Cormorant Garamond', serif; font-size: 22px; }
 .stat.wide { grid-column: span 2; }
+/* LOGの統計の4つ（2026-12-03）。濃淡は青の1色、ほかは塗り・枠・斜線・文字で分ける */
+.stitle { margin-top: 10px; }
+.filters.kinds.sk { margin: 0 0 12px; } .ja.inl { display: inline; margin: 0 0 0 6px; }
+.ja.sub { display: block; margin: -4px 0 6px; }
+.sopts { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; margin: -4px 0 6px; } .sopts .filter { font-size: 13px; padding: 8px 6px; }
+.sopts .vbtn { min-height: 36px; }
+.cal { display: grid; gap: 2px; } .cal.cmon { margin-bottom: 2px; }
+.cal > span { min-width: 0; }
+.cmon span { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 11px; white-space: nowrap; overflow: visible; line-height: 1.2; }
+.crow { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 9px; line-height: 1; align-self: center; }
+.cd { display: block; aspect-ratio: 1; border: 1px solid rgba(42,37,32,.28); background: var(--card); cursor: pointer; }
+.cd.lv1 { background: rgba(31,58,110,.28); border-color: rgba(31,58,110,.45); } .cd.lv2 { background: rgba(31,58,110,.52); border-color: rgba(31,58,110,.6); }
+.cd.lv3 { background: rgba(31,58,110,.76); border-color: rgba(31,58,110,.8); } .cd.lv4 { background: var(--blue); border-color: var(--blue); }
+.cd.future { border-style: dotted; background: none; cursor: default; }
+.cd.today { outline: 1.5px solid var(--ink); outline-offset: 1px; }
+.cd.sel { outline: 2px solid var(--blue); outline-offset: 1px; }
+.clegend { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin-top: 8px; font-family: 'Cormorant Garamond', serif; font-size: 12px; font-style: italic; }
+.clegend .cd { width: 11px; cursor: default; } .clegend span:first-child { margin-right: 3px; } .clegend span:last-child { margin-left: 3px; }
+.cinfo { font-family: 'Cormorant Garamond', serif; font-size: 17px; margin-top: 10px; min-height: 40px; }
+.hist { display: block; width: 100%; height: auto; margin-top: 4px; }
+.hist text { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 11px; fill: var(--ink); } .hist text.hr { fill: var(--mute); }
+.hist .hb { fill: var(--blue); } .hist .hb2 { fill: var(--card); stroke: var(--ink); stroke-width: 1; }
+.hist .hcum { fill: rgba(122,111,96,.14); } .hist .hline { fill: none; stroke: var(--mute); stroke-width: 1; } .hist .hax { stroke: var(--ink); stroke-width: 1; }
+.hcap { display: flex; gap: 14px; flex-wrap: wrap; font-weight: 700; font-size: 12px; letter-spacing: .06em; margin-top: 6px; font-family: 'Cormorant Garamond', serif; }
+.hcap i { display: inline-block; width: 11px; height: 11px; margin-right: 5px; vertical-align: -1px; } .hcap .ja { display: inline; margin-left: 4px; }
+.hcap i.hb { background: var(--blue); } .hcap i.hb2 { border: 1px solid var(--ink); background: var(--card); } .hcap i.hcum { background: rgba(122,111,96,.25); border-top: 1px solid var(--mute); }
+.srows { margin-top: 10px; } .srows .trow { align-items: baseline; font-family: 'Cormorant Garamond', serif; font-size: 16px; } .srows .trow > span:last-child { text-align: right; font-weight: 700; }
+.srows .num em { display: inline-block; min-width: 54px; font-style: normal; font-weight: 500; color: var(--mute); margin-left: 8px; }
+.cbar { display: flex; height: 26px; border: 1px solid var(--ink); margin: 4px 0 6px; background: var(--card); }
+.cbar span + span { border-left: 1px solid var(--ink); }
+.sw { display: inline-block; width: 14px; height: 14px; margin-right: 8px; vertical-align: -2px; border: 1px solid var(--ink); }
+.cs-nw { background: var(--card); }
+.cs-lr { background: repeating-linear-gradient(45deg, var(--ink) 0 2px, var(--card) 2px 6px); }
+.cs-rl { background: repeating-linear-gradient(-45deg, var(--blue) 0 2px, var(--card) 2px 6px); }
+.cs-yg { background: rgba(31,58,110,.4); }
+.cs-mt { background: var(--blue); }
 </style>
 </head>
 <body>
@@ -682,7 +718,6 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     let h = header(null) + '<div class="card"><div class="ans-label first">THIS WEEK</div>' +
       '<div class="week">' + thisWeek.map(d => cell(d, true)).join('') + '</div>' +
       '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' this week.</div>' +
-      '<div class="ans-label">EARLIER</div>' + [1, 2, 3].map(i => '<div class="week mini">' + week(i).map(d => cell(d, false)).join('') + '</div>').join('') +
       '</div>' + timeCard(thisWeek, week, t) + '<div class="stats grid">' +
       '<div class="stat"><div class="n">' + learned + '</div><div class="l">CARDS LEARNED' + ja('覚え始めたカード') + '</div></div>' +
       '<div class="stat"><div class="n">' + weekLog.length + '</div><div class="l">REVIEWS THIS WEEK' + ja('今週の復習の回数') + '</div></div>' +
@@ -690,9 +725,163 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="stat"><div class="n">' + fix + '</div><div class="l">MARKED TO FIX' + ja('直す印をつけたカード') + '</div></div>' +
       (WORDS.length ? '<div class="stat"><div class="n">' + nWords + '</div><div class="l">WORDS' + ja('覚え始めた英単語') + '</div></div>' +
         '<div class="stat"><div class="n">' + pics + '</div><div class="l">PICTURES WANTED' + ja('絵が欲しい英単語') + '</div></div>' : '') + '</div>' +
+      statsHtml() +
       (SAMPLE ? '' : '<div class="sync"><span>' + esc(syncText()) + '</span><button class="btn small" data-act="sync">SYNC NOW</button></div>') +
       '<div class="grow"></div>' + footer;
     app.innerHTML = h;
+  }
+
+  // ---- Ankiの統計の4つ（2026-12-03 本人「この4つが欲しい」＝カレンダー・今後の期日・カード枚数・復習間隔 → L1 LOGに足す・K1 切り替え・A1 Ankiの過去は入れない）。
+  // カレンダーは「最初は半年。残り1か月になったら1年に」（本人）＝使い始めた週から26週を出し、残りが4週になったら53週に広げる。1年を過ぎたら直近の1年（先の4週つき）
+  // 見習い（未習熟）と習熟の境目＝間隔21日（Ankiと同じ）。間隔＝FSRSの scheduled_days（Ankiから引き継いだ語はAnkiの間隔）
+  let statKind = 'all', calSel = '', dueRange = '1m', dueOver = true, ivlRange = '95';
+  const MATURE = 21, DAY_MS = 864e5;
+  const ja2 = s => '<span class="ja">' + s + '</span>';
+  function statPool() {   // 切り替えの範囲で、もう出てきたカード（まだ放送前のカードは数えない）
+    const t = today();
+    return allCards().filter(c => (statKind === 'all' || (statKind === 'w') === isWord(c)) && (S.cards[c.id] || !c.date || c.date < t));
+  }
+  function ivlOf(s) {
+    let d = s.scheduled_days;
+    if (!(d > 0) && s.last_review) d = (new Date(s.due) - new Date(s.last_review)) / DAY_MS;
+    return Math.max(1, Math.round(d || 1));
+  }
+  function dayDiff(a, b) { const f = x => { const [y, m, d] = x.split('-').map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((f(a) - f(b)) / DAY_MS); }
+  function fmtDays(d) {
+    if (d < 30) return { en: Math.round(d) + (Math.round(d) === 1 ? ' day' : ' days'), ja: Math.round(d) + '日' };
+    if (d < 365) { const m = (d / 30.44).toFixed(1); return { en: m + ' months', ja: m + 'か月' }; }
+    const y = (d / 365).toFixed(1); return { en: y + ' years', ja: y + '年' };
+  }
+  function optBtns(act, cur, list) {
+    return '<div class="sopts">' + list.map(o => '<button class="filter' + (cur === o[0] ? ' on' : '') + '" data-act="' + act + '" data-k="' + o[0] + '">' + o[1] + '</button>').join('') + '</div>';
+  }
+  // 棒グラフ（SVG）。values＝整数の日数の並び。lo〜hi を最大40本にまとめ、全体の累積を薄い面で重ねる（右の目盛り）
+  function histSvg(values, lo, hi, mark) {
+    const span = hi - lo + 1, w = Math.max(1, Math.ceil(span / 40)), nb = Math.ceil(span / w);
+    const bins = new Array(nb).fill(0);
+    values.forEach(x => { if (x >= lo && x <= hi) bins[Math.floor((x - lo) / w)]++; });
+    const total = values.length, maxN = Math.max(1, ...bins);
+    const sorted = values.slice().sort((a, b) => a - b);
+    const below = x => { let i = 0; while (i < sorted.length && sorted[i] < x) i++; return i; };
+    const W = 320, H = 150, L = 30, R = 34, T = 10, B = 22, pw = W - L - R, ph = H - T - B, bw = pw / nb;
+    const yb = n => T + ph - ph * n / maxN, yc = n => T + ph - ph * n / Math.max(1, total);
+    let g = '';
+    const pts = [[L, yc(below(lo))]];
+    bins.forEach((n, i) => {
+      const x0 = lo + i * w, x = L + i * bw;
+      if (n) g += '<rect x="' + (x + 0.5).toFixed(1) + '" y="' + yb(n).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" height="' + (T + ph - yb(n)).toFixed(1) + '" class="' + (mark && mark(x0) ? 'hb2' : 'hb') + '"/>';
+      pts.push([x + bw, yc(below(x0 + w))]);
+    });
+    const area = 'M' + L + ',' + (T + ph) + ' ' + pts.map(p => 'L' + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + ' L' + (L + pw) + ',' + (T + ph) + ' Z';
+    const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+    const tx = (x, v, a) => '<text x="' + x.toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + a + '">' + v + '</text>';
+    let xl = tx(L, lo, 'start') + tx(L + pw, hi, 'end');
+    if (lo < 0 && hi > 0) { const x0 = L + pw * (0 - lo) / span; if (x0 > L + 24 && x0 < L + pw - 24) xl += tx(x0, 0, 'middle'); }
+    return '<svg class="hist" viewBox="0 0 ' + W + ' ' + H + '" role="img">' +
+      '<path d="' + area + '" class="hcum"/><path d="' + line + '" class="hline"/>' + g +
+      '<line x1="' + L + '" y1="' + (T + ph) + '" x2="' + (L + pw) + '" y2="' + (T + ph) + '" class="hax"/>' +
+      '<text x="' + (L - 4) + '" y="' + (T + 4) + '" text-anchor="end">' + maxN + '</text><text x="' + (L - 4) + '" y="' + (T + ph) + '" text-anchor="end">0</text>' +
+      '<text x="' + (L + pw + 4) + '" y="' + (T + 4) + '" class="hr">' + total + '</text><text x="' + (L + pw + 4) + '" y="' + (T + ph) + '" class="hr">0</text>' +
+      xl + '</svg>';
+  }
+  function calHtml() {
+    const wordIds = {}; WORDS.forEach(w => { wordIds[w.id] = 1; });
+    const isW = id => !!(wordIds[id] || /^w-/.test(id));
+    const counts = {}; let first = null;
+    S.log.forEach(l => {
+      if (l.retry) return;
+      const d = new Date(l.t); if (isNaN(d)) return;
+      if (!first || d < first) first = d;
+      if (statKind !== 'all' && (statKind === 'w') !== isW(l.id)) return;
+      const k = ymd(d); counts[k] = (counts[k] || 0) + 1;
+    });
+    const t = today(), thisMon = mondayOf(now()), start0 = mondayOf(first || now());
+    const used = Math.round((thisMon - start0) / (7 * DAY_MS)) + 1;   // 使い始めた週から今週までの週の数
+    let nW = 26, start = start0;
+    if (26 - used <= 4) nW = 53;
+    if (53 - used <= 4) { start = new Date(thisMon); start.setDate(start.getDate() - 7 * 48); }
+    const days = [];
+    for (let i = 0; i < nW * 7; i++) { const d = new Date(start); d.setDate(d.getDate() + i); days.push(d); }
+    const inWin = days.map(ymd).filter(d => d <= t);
+    const max = Math.max(1, ...inWin.map(d => counts[d] || 0)), nDays = inWin.filter(d => counts[d]).length;
+    const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    let months = '<span></span>';
+    for (let w = 0; w < nW; w++) {
+      const wk = days.slice(w * 7, w * 7 + 7), f = wk.find(d => d.getDate() === 1);
+      months += '<span>' + (f ? MON[f.getMonth()] : w === 0 && wk[0].getDate() <= 14 ? MON[wk[0].getMonth()] : '') + '</span>';
+    }
+    let cells = '';
+    ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach((n, r) => { cells += '<span class="crow" style="grid-row:' + (r + 1) + ';grid-column:1">' + n + '</span>'; });
+    days.forEach((d, i) => {
+      const k = ymd(d), n = counts[k] || 0, lv = n ? Math.min(4, Math.ceil(4 * n / max)) : 0;
+      cells += '<span class="cd lv' + lv + (k === t ? ' today' : '') + (k > t ? ' future' : '') + (k === calSel ? ' sel' : '') + '" style="grid-row:' + (i % 7 + 1) + ';grid-column:' + (Math.floor(i / 7) + 2) + '"' +
+        (k > t ? '' : ' data-act="calday" data-d="' + k + '"') + '></span>';
+    });
+    const cols = 'grid-template-columns:12px repeat(' + nW + ',minmax(0,1fr))';
+    let info;
+    if (calSel) {
+      const st = studyTime()[calSel] || { k: 0, w: 0 }, sec = statKind === 'k' ? st.k : statKind === 'w' ? st.w : st.k + st.w, n = counts[calSel] || 0;
+      info = '<b>' + en(calSel) + '</b> · ' + n + (n === 1 ? ' review' : ' reviews') + ' · ' + mins(sec) + ja2('その日に答えた枚数と取り組んだ時間（出し直しは数えない）');
+    } else info = '<i>Tap a day.</i>' + ja2('マスを押すと、その日の枚数と時間が出ます');
+    return '<div class="card"><div class="ans-label first">CALENDAR' + ja2('カレンダー：答えた枚数が多い日ほど濃い青（' + (nW === 26 ? '半年' : '1年') + '）') + '</div>' +
+      '<div class="cal cmon" style="' + cols + '">' + months + '</div>' +
+      '<div class="cal" style="' + cols + '">' + cells + '</div>' +
+      '<div class="clegend"><span>Less</span>' + [0, 1, 2, 3, 4].map(l => '<span class="cd lv' + l + '"></span>').join('') + '<span>More</span></div>' +
+      '<div class="cinfo">' + info + '</div>' +
+      '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' studied.' + ja2('この期間に取り組んだ日') + '</div></div>';
+  }
+  function dueHtml() {
+    const t = today(), xs = [];
+    let load = 0, tomorrow = 0;
+    statPool().forEach(c => {
+      const s = S.cards[c.id]; if (!s || !s.state) return;
+      const x = dayDiff(ymd(new Date(s.due)), t);
+      if (x === 1) tomorrow++;
+      if (s.state === 2) load += 1 / ivlOf(s);
+      if (x < 0 && !dueOver) return;
+      xs.push(x);
+    });
+    const maxX = xs.length ? Math.max(...xs) : 30, minX = xs.length ? Math.min(...xs) : 0;
+    const hi = { '1m': 30, '3m': 90, '1y': 365, all: Math.max(1, maxX) }[dueRange], lo = dueOver ? Math.min(0, minX) : 0;
+    const shown = xs.filter(x => x >= lo && x <= hi).length;
+    return '<div class="card"><div class="ans-label first">DUE AHEAD' + ja2('今後の期日：今日から次の復習までの日数と枚数（左のマイナスは期日を過ぎた分）') + '</div>' +
+      optBtns('drange', dueRange, [['1m', '1 MONTH'], ['3m', '3 MONTHS'], ['1y', '1 YEAR'], ['all', 'ALL']]) +
+      '<div class="sopts"><button class="vbtn' + (dueOver ? ' on' : '') + '" data-act="dover">OVERDUE <b>' + (dueOver ? 'ON' : 'OFF') + '</b></button><span class="ja inl">期日を過ぎた分も出す</span></div>' +
+      histSvg(xs, lo, hi, x => x < 0) +
+      '<div class="hcap"><span><i class="hb"></i>DUE' + ja2('期日') + '</span>' + (dueOver ? '<span><i class="hb2"></i>OVERDUE' + ja2('期日を過ぎた') + '</span>' : '') + '<span><i class="hcum"></i>TOTAL' + ja2('累積（右の目盛り）') + '</span></div>' +
+      '<div class="srows">' +
+      '<div class="trow"><span>Total' + ja2('合計') + '</span><span>' + shown + '</span></div>' +
+      '<div class="trow"><span>Average' + ja2('平均') + '</span><span>' + (v => v < 10 ? v.toFixed(1) : Math.round(v))(shown / (hi - lo + 1)) + ' / day</span></div>' +
+      '<div class="trow"><span>Due tomorrow' + ja2('明日が期日') + '</span><span>' + tomorrow + '</span></div>' +
+      '<div class="trow"><span>Daily load' + ja2('現在の負荷（1日あたりの復習の見込み）') + '</span><span>' + (load < 10 ? load.toFixed(1) : Math.round(load)) + ' / day</span></div></div></div>';
+  }
+  function countsHtml() {
+    const n = { nw: 0, lr: 0, rl: 0, yg: 0, mt: 0 };
+    statPool().forEach(c => { const s = S.cards[c.id]; if (!s || !s.state) n.nw++; else if (s.state === 1) n.lr++; else if (s.state === 3) n.rl++; else if (ivlOf(s) >= MATURE) n.mt++; else n.yg++; });
+    const tot = n.nw + n.lr + n.rl + n.yg + n.mt;
+    const pct = v => { if (!tot) return '—'; const p = 100 * v / tot; return (p === 0 ? '0' : p < 10 ? p.toFixed(1) : Math.round(p)) + '%'; };
+    const rows = [['nw', 'NEW', '新規（まだ一度も答えていない）'], ['lr', 'LEARNING', '習得中'], ['rl', 'RELEARNING', '再習得中'], ['yg', 'YOUNG', '復習・未習熟（間隔21日未満）'], ['mt', 'MATURE', '復習・習熟（間隔21日以上）']];
+    return '<div class="card"><div class="ans-label first">CARD COUNTS' + ja2('カード枚数') + '</div>' +
+      '<div class="cbar">' + rows.map(r => n[r[0]] ? '<span class="cs-' + r[0] + '" style="flex:' + n[r[0]] + '"></span>' : '').join('') + '</div>' +
+      '<div class="srows">' + rows.map(r => '<div class="trow"><span><i class="sw cs-' + r[0] + '"></i>' + r[1] + ja2(r[2]) + '</span><span class="num">' + n[r[0]] + '<em>' + pct(n[r[0]]) + '</em></span></div>').join('') +
+      '<div class="trow"><span><b>TOTAL</b>' + ja2('合計') + '</span><span class="num"><b>' + tot + '</b><em></em></span></div></div></div>';
+  }
+  function ivlHtml() {
+    const xs = statPool().map(c => S.cards[c.id]).filter(s => s && s.state).map(ivlOf).sort((a, b) => a - b);
+    const q = p => xs.length ? xs[Math.min(xs.length - 1, Math.floor(p * (xs.length - 1) + 0.5))] : 30;
+    const hi = Math.max(2, { '1m': 30, '50': q(0.5), '95': q(0.95), all: xs.length ? xs[xs.length - 1] : 30 }[ivlRange]);
+    const med = xs.length ? (xs.length % 2 ? xs[(xs.length - 1) / 2] : (xs[xs.length / 2 - 1] + xs[xs.length / 2]) / 2) : 0, f = fmtDays(med);
+    return '<div class="card"><div class="ans-label first">INTERVALS' + ja2('復習間隔：次の復習までの間隔の日数と枚数') + '</div>' +
+      optBtns('irange', ivlRange, [['1m', '1 MONTH'], ['50', '50%'], ['95', '95%'], ['all', 'ALL']]) +
+      '<div class="ja inl sub">50%・95%＝間隔の短い方からその割合のカードが入るところまで</div>' +
+      histSvg(xs, 1, hi) +
+      '<div class="hcap"><span><i class="hb"></i>CARDS' + ja2('枚数') + '</span><span><i class="hcum"></i>TOTAL' + ja2('累積（右の目盛り）') + '</span></div>' +
+      '<div class="srows"><div class="trow"><span>Median interval' + ja2('復習間隔の中央値') + '</span><span>' + (xs.length ? f.en + '<span class="ja">' + f.ja + '</span>' : '—') + '</span></div></div></div>';
+  }
+  function statsHtml() {
+    const bar = WORDS.length ? '<div class="filters kinds sk">' + [['all', 'ALL'], ['k', 'KYOYO'], ['w', 'WORDS']].map(f =>
+      '<button class="filter' + (statKind === f[0] ? ' on' : '') + '" data-act="skind" data-k="' + f[0] + '">' + f[1] + '</button>').join('') + '<span class="ja inl">下の4つの範囲</span></div>' : '';
+    return '<div class="ans-label stitle">STATS' + ja2('Ankiと同じ4つの統計') + '</div>' + bar + calHtml() + dueHtml() + countsHtml() + ivlHtml();
   }
 
   // LOGの「今週の時間」：曜日ごとの棒（KYOYO＝青の塗り／WORDS＝枠だけ。色だけで分けない）・週の合計と内訳・前の3週の合計
@@ -928,6 +1117,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     else if (act === 'more') { more = { kind: b.dataset.k, start: S.log.length }; shown = false; hint = ''; window.scrollTo(0, 0); }
     else if (act === 'moreend') { more = null; window.scrollTo(0, 0); }
     else if (act === 'kind') { kind = b.dataset.k; shown = false; window.scrollTo(0, 0); }
+    else if (act === 'skind') { statKind = b.dataset.k; }
+    else if (act === 'calday') { calSel = calSel === b.dataset.d ? '' : b.dataset.d; }
+    else if (act === 'drange') { dueRange = b.dataset.k; }
+    else if (act === 'dover') { dueOver = !dueOver; }
+    else if (act === 'irange') { ivlRange = b.dataset.k; }
     else if (act === 'ok' || act === 'ng') {
       if (!cur || Date.now() - shownAt < 350) return;      // 押しまちがい（二度押し）よけ
       if (cur.practice) practiceAnswer(cur.card, act === 'ok');
