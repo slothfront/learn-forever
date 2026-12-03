@@ -173,6 +173,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .toast b { font-family: 'Cormorant Garamond', serif; font-size: 17px; letter-spacing: .1em; white-space: nowrap; }
 .toast .tl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast u { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 16px; }
+.voices { display: flex; justify-content: flex-end; gap: 8px; margin: -4px 0 10px; }
+.vbtn { font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .1em; padding: 6px 10px; min-height: 32px; background: none; border: 1px solid var(--mute); color: var(--mute); cursor: pointer; }
+.vbtn.on { border-color: var(--blue); color: var(--blue); }
+.vbtn b { font-weight: 800; }
 .usedex { font-size: 12px; color: var(--mute); text-align: center; margin-bottom: 8px; }
 .wex { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 20px; line-height: 1.5; margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--ink); }
 .item-q.w { font-family: 'Cormorant Garamond', serif; font-size: 22px; }
@@ -730,7 +734,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (!cur) { if (more) renderMoreEnd(); else renderDone(); return; }
     const c = cur.card;
     if (isWord(c)) return renderWord(cur);
-    let h = header(cur.left) + kindBar() + '<div class="card" id="card">' +
+    let h = header(cur.left) + kindBar() + voiceBar() + '<div class="card" id="card">' +
       '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + '</div>' +
       '<div class="q">' + esc(c.q) + '</div>';
     if (!shown) {
@@ -747,6 +751,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
         '<button class="btn primary" data-act="ok">GOT IT</button></div>' + undoLink() + '</div>';
     }
     app.innerHTML = h;
+    // 教養の問いを読む（JA VOICE が ON のとき・カードが出たとき1回。最初の1枚は押してから＝ブラウザの決まり）
+    if (!shown && tapped && voice.ja && spoken !== 'q:' + c.id + (cur.retry ? 'r' : '')) { spoken = 'q:' + c.id + (cur.retry ? 'r' : ''); speak(c.q, 'ja'); }
   }
   // ---- 英単語の画面（表＝単語・発音記号・読み上げ／裏＝意味・例文） ----
   function sayBtn(which, label) { return '<button class="btn small say" data-act="say" data-say="' + which + '">&#9654; ' + label + '</button>'; }
@@ -767,7 +773,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   const hintKey = cur => cur.card.id + (cur.retry ? 'r' : '');
   function renderWord(cur) {
     const c = cur.card, hinted = c.example && hint === hintKey(cur);
-    let h = header(cur.left) + kindBar() + '<div class="card" id="card">' +
+    let h = header(cur.left) + kindBar() + voiceBar() + '<div class="card" id="card">' +
       '<div class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + '</div>' +
       '<div class="word">' + esc(c.word) + '</div>' + (c.ipa ? '<div class="ipa">/' + esc(c.ipa) + '/</div>' : '');
     if (!shown) {
@@ -786,17 +792,28 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
         '<button class="btn primary" data-act="ok">GOT IT</button></div>' + undoLink() + '</div>';
     }
     app.innerHTML = h;
-    if (!shown && tapped && spoken !== c.id + (cur.retry ? 'r' : '')) { spoken = c.id + (cur.retry ? 'r' : ''); speak(c.word); }   // 単語が出たら1回読む（最初の1枚は押してから＝ブラウザの決まり）
+    if (!shown && tapped && voice.en && spoken !== c.id + (cur.retry ? 'r' : '')) { spoken = c.id + (cur.retry ? 'r' : ''); speak(c.word); }   // 単語が出たら1回読む（最初の1枚は押してから＝ブラウザの決まり）
   }
   // 読み上げ＝スマホに入っている英語の声（本人選択 M1・無料・ネット無しでも）
   let tapped = false, spoken = '';
-  function speak(text) {
+  // 自動の読み上げのスイッチ（2026-12-03 本人「日本語も読み上げが欲しい時があるから オンオフできるようにして問題文を読み上げて欲しい時がある」→ J1・S1・E2）
+  // en＝英単語の自動（表で単語・答えで例文・SHOW EXAMPLE で例文）／ja＝教養の問い（カードが出たとき）。▶ のボタンを自分で押したときはスイッチに関係なく読む
+  // 端末に覚えておく（recall.voice）。はじめは EN＝ON（今までどおり）・JA＝OFF
+  const VOICE_STORE = 'recall.voice';
+  let voice = { en: true, ja: false };
+  try { const v = JSON.parse(localStorage.getItem(VOICE_STORE)); if (v) voice = { en: v.en !== false, ja: !!v.ja }; } catch (e) {}
+  function voiceBar() {
+    return '<div class="voices">' + [['en', 'EN VOICE'], ['ja', 'JA VOICE']].map(f =>
+      '<button class="vbtn' + (voice[f[0]] ? ' on' : '') + '" data-act="voice" data-v="' + f[0] + '">' + f[1] + ' <b>' + (voice[f[0]] ? 'ON' : 'OFF') + '</b></button>').join('') + '</div>';
+  }
+  function speak(text, lang) {
     try {
       const ss = window.speechSynthesis; if (!ss || !text) return;
       ss.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'en-US'; u.rate = 0.9;
-      const v = ss.getVoices().find(x => /^en[-_]US/i.test(x.lang)) || ss.getVoices().find(x => /^en/i.test(x.lang));
+      const u = new SpeechSynthesisUtterance(text), ja = lang === 'ja';
+      u.lang = ja ? 'ja-JP' : 'en-US'; u.rate = ja ? 1 : 0.9;
+      const v = ja ? ss.getVoices().find(x => /^ja/i.test(x.lang))
+        : (ss.getVoices().find(x => /^en[-_]US/i.test(x.lang)) || ss.getVoices().find(x => /^en/i.test(x.lang)));
       if (v) u.voice = v;
       ss.speak(u);
     } catch (e) {}
@@ -897,8 +914,17 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       }
       if (act === 'nextday' || act === 'reset') { /* 下で扱う */ } else { render(); return; }
     }
-    if (act === 'show') { shown = true; shownAt = Date.now(); }
-    else if (act === 'hint' && cur) { hint = hintKey(cur); speak(cur.card.example); }
+    if (act === 'show') {
+      shown = true; shownAt = Date.now();
+      // 英単語の答えを出したら例文を読む。SHOW EXAMPLE で例文を先に見たときは読まない（2026-12-03 本人）
+      if (cur && isWord(cur.card) && cur.card.example && voice.en && hint !== hintKey(cur)) speak(cur.card.example);
+    }
+    else if (act === 'hint' && cur) { hint = hintKey(cur); if (voice.en) speak(cur.card.example); }
+    else if (act === 'voice') {
+      const v = b.dataset.v; voice[v] = !voice[v];
+      try { localStorage.setItem(VOICE_STORE, JSON.stringify(voice)); } catch (er) {}
+      if (!voice[v]) { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (er) {} } else spoken = '';   // ONにしたら今のカードを読む
+    }
     else if (act === 'more') { more = { kind: b.dataset.k, start: S.log.length }; shown = false; hint = ''; window.scrollTo(0, 0); }
     else if (act === 'moreend') { more = null; window.scrollTo(0, 0); }
     else if (act === 'kind') { kind = b.dataset.k; shown = false; window.scrollTo(0, 0); }
@@ -906,7 +932,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       if (!cur || Date.now() - shownAt < 350) return;      // 押しまちがい（二度押し）よけ
       if (cur.practice) practiceAnswer(cur.card, act === 'ok');
       else answer(cur.card, act === 'ok', cur.retry, isWord(cur.card) && !!cur.card.example && hint === hintKey(cur));
-      shown = false; hint = ''; window.scrollTo(0, 0);
+      shown = false; hint = ''; spoken = ''; window.scrollTo(0, 0);
       feedback(cur.card, act === 'ok');
     }
     else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
