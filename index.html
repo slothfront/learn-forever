@@ -417,8 +417,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="morenote">Cards that moved to tomorrow come first. Then practice: it does not change when cards come back.<span class="ja">明日に回ったカードが先。そのあとは練習（次に出る日は変わりません）</span></div></div>';
   }
 
-  // hard＝英単語で例文を見てから「思い出せた」（2026-12-02 本人選択 R1＝Ankiの Hard と同じ扱い・間隔が少し短くなる）。最初の答えのときだけ効く
-  function answer(card, ok, retry, hard) {
+  // hard＝Ankiの Hard（2026-12-02 R1で例文を見てからの「思い出せた」に使っていたが、2026-12-04 本人「例文見てわかってもあんまり意味ないかも」→E1＝忘れた扱いに。今は使っていない）
+  // ex＝英単語で例文を見てから答えた（記録に x:1 を残す。ok は呼ぶ側で必ず false にする）
+  function answer(card, ok, retry, hard, ex) {
     const n = now();
     S.undo = { id: card.id, prev: S.cards[card.id] || null, day: JSON.parse(JSON.stringify(S.day)), logLen: S.log.length, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null };
     if (!retry) {
@@ -428,11 +429,12 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       if (isWord(card)) S.day.wfirst = (S.day.wfirst || 0) + 1; else S.day.first++;
       const lg = { id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, s: +res.card.stability.toFixed(2), d: +res.card.difficulty.toFixed(2), days: res.card.scheduled_days };
       if (ok && hard) lg.h = 1;
+      if (ex) lg.x = 1;
       S.log.push(lg);
       if (ok) S.day.ok++; else { S.day.ng++; S.day.again.push(card.id); S.day.retry[card.id] = 0; }
       if (!ok && !isFlag(card.id) && S.log.filter(l => l.id === card.id && !l.ok && !l.retry).length >= LEECH) setFlag(card.id, true);
     } else {
-      S.log.push({ id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, retry: 1 });
+      S.log.push(Object.assign({ id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, retry: 1 }, ex ? { x: 1 } : {}));
       const ai = S.day.again.indexOf(card.id); if (ai >= 0) S.day.again.splice(ai, 1);
       if (!ok) { S.day.retry[card.id] = (S.day.retry[card.id] || 0) + 1; if (S.day.retry[card.id] < MAX_RETRY) S.day.again.push(card.id); }
     }
@@ -956,7 +958,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       (c.example ? '<div class="wex">' + esc(c.example) + (c.exja ? '<span class="wexja">' + esc(c.exja) + '</span>' : '') + '</div>' : '') +
       '<div class="item-acts">' + sayBtn('w:' + c.id, 'WORD') + (c.meaning ? sayBtn('m:' + c.id, 'MEANING') : '') + (c.example ? sayBtn('e:' + c.id, 'EXAMPLE') : '') + '</div>';
   }
-  // 英単語の表で例文を見る（2026-12-02 本人「わからない問題は例文を見て意味を考えたい。日本語の意味を知る前に」→ H1＝表にボタン・R1・J1）。
+  // 英単語の表で例文を見る（2026-12-02 本人「わからない問題は例文を見て意味を考えたい。日本語の意味を知る前に」→ H1＝表にボタン・R1・J1。R1（思い出せた＝Hard）は2026-12-04にE1＝忘れた扱いへ）。
   // 押すと例文だけが出て読み上げる。意味・訳語は SHOW ANSWER まで隠れたまま。分かる語は押さずにそのまま答えへ
   function moreTag(cur) { return cur.practice ? '<span class="again">PRACTICE</span>' : cur.extra ? '<span class="again">EXTRA</span>' : ''; }
   const hintKey = cur => cur.card.id + (cur.retry ? 'r' : '');
@@ -968,17 +970,19 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (!shown) {
       h += '<div>' + sayBtn('w:' + c.id, 'SAY IT') + '</div>' +
         (hinted ? '<div class="wex">' + esc(c.example) + '</div><div class="item-acts">' + sayBtn('e:' + c.id, 'EXAMPLE') + '</div>' +
-          '<div class="hint">Guess the meaning from the sentence, then tap the lower half.</div></div>'
+          '<div class="hint">Guess the meaning from the sentence, then tap the lower half.<span class="ja">例文を見たので、この語は「忘れた」として記録します</span></div></div>'
         : '<div class="hint">What does it mean? Think, then tap the lower half.</div></div>') +
         // 一番下の大きなボタン＝例文がまだなら SHOW EXAMPLE、出したら（例文の無い語も）SHOW ANSWER（2026-12-02 本人 L1）
         '<div class="grow"></div><div class="actions">' + (c.example && !hinted ? '<button class="btn show" data-act="hint">SHOW EXAMPLE</button>' : '<button class="btn show" data-act="show">SHOW ANSWER</button>') + undoLink() + '</div>';
     } else {
       h += wordBack(c) + '<div class="fix">' + flagBtn(c) + '</div></div>' +
         '<div class="grow"></div><div class="actions">' +
-        (hinted && !cur.retry && !cur.practice ? '<div class="usedex">You used the example. GOT IT counts as a little hard.<span class="ja">例文を見たので、思い出せた＝少し難しかった、で記録します</span></div>' : '') +
-        '<div class="row">' +
+        // 例文を見たあとは「忘れた」として数える（2026-12-04 本人 E1）。ボタンは NEXT の1つだけ・画面のどこを押しても同じ
+        (hinted ? '<div class="usedex">You used the example, so this counts as FORGOT.<span class="ja">例文を見たので「忘れた」として記録します（' + (cur.practice ? '練習なので記録の間隔は変わりません' : 'あとでもう一度出ます') + '）</span></div>' +
+          '<div class="row"><button class="btn" data-act="ng">NEXT &nbsp;&#10005; FORGOT</button></div>'
+        : '<div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
-        '<button class="btn primary" data-act="ok">GOT IT</button></div>' + undoLink() + '</div>';
+        '<button class="btn primary" data-act="ok">GOT IT</button></div>') + undoLink() + '</div>';
     }
     app.innerHTML = h;
     if (!shown && tapped && voice.en && spoken !== c.id + (cur.retry ? 'r' : '')) { spoken = c.id + (cur.retry ? 'r' : ''); speak(c.word); }   // 単語が出たら1回読む（最初の1枚は押してから＝ブラウザの決まり）
@@ -1043,12 +1047,12 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // F2＝振動：GOT IT＝短く1回／FORGOT＝短く2回（Androidのブラウザ。マナーモードでは震えないことがある）
   const toastEl = document.getElementById('toast');
   let toastTimer = null, toastFor = '';
-  function feedback(card, ok) {
+  function feedback(card, ok, ex) {
     try { if (navigator.vibrate) navigator.vibrate(ok ? 35 : [35, 90, 35]); } catch (e) {}
     const label = isWord(card) ? card.word : (card.q || '');
     toastFor = card.id;
     toastEl.className = 'toast ' + (ok ? 'ok' : 'ng');
-    toastEl.innerHTML = '<b>' + (ok ? '&#10003; GOT IT' : '&#10005; FORGOT') + '</b><span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span><u>Undo</u>';
+    toastEl.innerHTML = '<b>' + (ok ? '&#10003; GOT IT' : ex ? '&#10005; EXAMPLE USED' : '&#10005; FORGOT') + '</b><span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span><u>Undo</u>';
     toastEl.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 1500);
   }
@@ -1124,10 +1128,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     else if (act === 'irange') { ivlRange = b.dataset.k; }
     else if (act === 'ok' || act === 'ng') {
       if (!cur || Date.now() - shownAt < 350) return;      // 押しまちがい（二度押し）よけ
-      if (cur.practice) practiceAnswer(cur.card, act === 'ok');
-      else answer(cur.card, act === 'ok', cur.retry, isWord(cur.card) && !!cur.card.example && hint === hintKey(cur));
+      const ex = isWord(cur.card) && !!cur.card.example && hint === hintKey(cur), ok = act === 'ok' && !ex;   // 例文を見たら忘れた扱い（E1）
+      if (cur.practice) practiceAnswer(cur.card, ok);
+      else answer(cur.card, ok, cur.retry, false, ex);
       shown = false; hint = ''; spoken = ''; window.scrollTo(0, 0);
-      feedback(cur.card, act === 'ok');
+      feedback(cur.card, ok, ex);
     }
     else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
     else if (act === 'undo') { undo(); shown = false; hint = ''; hideToast(); }
