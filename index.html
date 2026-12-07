@@ -131,6 +131,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .day.today { outline: 2px solid var(--ink); outline-offset: 2px; }
 .day.future { border-style: dashed; color: var(--mute); }
 .tbars { display: flex; gap: 8px; align-items: flex-end; margin: 8px 0 4px; }
+.tbars.two { gap: 3px; } .tbars.two .tnum { font-size: 11px; } .tbars.two .tday { font-size: 10px; letter-spacing: 0; }
 .tcol { flex: 1; text-align: center; }
 .tnum { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 16px; line-height: 1.2; min-height: 19px; font-variant-numeric: lining-nums; }
 .tbar { display: flex; flex-direction: column; justify-content: flex-end; border-bottom: 2px solid var(--ink); }
@@ -963,24 +964,29 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
 
   // LOGの「今週の時間」：曜日ごとの棒（KYOYO＝青の塗り／WORDS＝枠だけ。色だけで分けない）・週の合計と内訳・前の3週の合計
+  // 取り組んだ時間＝直近14日（2026-12-07 本人「Time this week は直近の2週間にしようかな」。前は月〜日の今週＝月曜に0へ戻っていた）。
+  // 今日を右端に、14日をさかのぼって並べる。EARLIER はその前の14日ずつ3つ
+  function lastDays(n, endDs) { const [y, m, d] = endDs.split('-').map(Number); const out = []; for (let i = n - 1; i >= 0; i--) out.push(ymd(new Date(y, m - 1, d - i, 12))); return out; }
   function timeCard(thisWeek, week, t) {
     const st = studyTime(), sum = ds => ds.reduce((a, d) => { const o = st[d] || { k: 0, w: 0 }; a.k += o.k; a.w += o.w; return a; }, { k: 0, w: 0 });
-    const tot = sum(thisWeek), max = Math.max(60, ...thisWeek.map(d => st[d] ? st[d].k + st[d].w : 0));
+    const days = lastDays(14, t), tot = sum(days), max = Math.max(60, ...days.map(d => st[d] ? st[d].k + st[d].w : 0));
     const ja = s => '<span class="ja">' + s + '</span>';
-    const col = (d, i) => {
+    const wd = ds => { const [y, m, d] = ds.split('-').map(Number); return ['S', 'M', 'T', 'W', 'T', 'F', 'S'][new Date(y, m - 1, d).getDay()]; };
+    const col = d => {
       const o = st[d] || { k: 0, w: 0 }, all = o.k + o.w, H = 72;
       const hk = all ? Math.max(o.k ? 2 : 0, Math.round(H * o.k / max)) : 0, hw = all ? Math.max(o.w ? 2 : 0, Math.round(H * o.w / max)) : 0;
-      return '<div class="tcol' + (d === t ? ' today' : '') + (d > t ? ' future' : '') + '">' +
-        '<div class="tnum">' + (d > t ? '' : Math.round(all / 60)) + '</div>' +
+      return '<div class="tcol' + (d === t ? ' today' : '') + '">' +
+        '<div class="tnum">' + Math.round(all / 60) + '</div>' +
         '<div class="tbar" style="height:' + H + 'px">' + (hw ? '<span class="tw" style="height:' + hw + 'px"></span>' : '') + (hk ? '<span class="tk" style="height:' + hk + 'px"></span>' : '') + '</div>' +
-        '<div class="tday">' + ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i] + '</div></div>';
+        '<div class="tday">' + wd(d) + '</div></div>';
     };
-    return '<div class="card"><div class="ans-label first">TIME THIS WEEK' + ja('今週の取り組んだ時間（分）') + '</div>' +
-      '<div class="tbars">' + thisWeek.map(col).join('') + '</div>' +
+    const range = ds => { const f = x => { const [, m, d] = x.split('-').map(Number); return m + '/' + d; }; return f(ds[0]) + ' – ' + f(ds[ds.length - 1]); };
+    return '<div class="card"><div class="ans-label first">TIME, LAST 2 WEEKS' + ja('直近2週間の取り組んだ時間（分）・' + range(days)) + '</div>' +
+      '<div class="tbars two">' + days.map(col).join('') + '</div>' +
       '<div class="tlegend"><span><i class="tk"></i>KYOYO ' + mins(tot.k) + '</span><span><i class="tw"></i>WORDS ' + mins(tot.w) + '</span></div>' +
-      '<div class="lead small">' + mins(tot.k + tot.w) + ' this week.' + ja('今週の合計') + '</div>' +
-      '<div class="ans-label">EARLIER' + ja('前の週の合計') + '</div>' +
-      [1, 2, 3].map(i => { const w = week(i), s2 = sum(w); return '<div class="trow"><span>' + en(w[0]).slice(5) + ' –</span><span>' + mins(s2.k + s2.w) + '</span></div>'; }).join('') +
+      '<div class="lead small">' + mins(tot.k + tot.w) + ' in 2 weeks.' + ja('直近2週間の合計') + '</div>' +
+      '<div class="ans-label">EARLIER' + ja('その前の2週間ずつの合計') + '</div>' +
+      [1, 2, 3].map(i => { const ds = lastDays(14 * (i + 1), t).slice(0, 14), s2 = sum(ds); return '<div class="trow"><span>' + range(ds) + '</span><span>' + mins(s2.k + s2.w) + '</span></div>'; }).join('') +
       '</div>';
   }
   // TODAYの切り替えの帯。教養と英単語の両方が残っているとき（か、絞っているとき）だけ出す
