@@ -965,7 +965,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 
   // LOGの「今週の時間」：曜日ごとの棒（KYOYO＝青の塗り／WORDS＝枠だけ。色だけで分けない）・週の合計と内訳・前の3週の合計
   // 取り組んだ時間＝直近14日（2026-12-07 本人「Time this week は直近の2週間にしようかな」。前は月〜日の今週＝月曜に0へ戻っていた）。
-  // 今日を右端に、14日をさかのぼって並べる。EARLIER はその前の14日ずつ3つ
+  // 今日を右端に、14日をさかのぼって並べる。EARLIER はその前の7日ずつ3つ（本人「ここは1週間ずつ」）
   function lastDays(n, endDs) { const [y, m, d] = endDs.split('-').map(Number); const out = []; for (let i = n - 1; i >= 0; i--) out.push(ymd(new Date(y, m - 1, d - i, 12))); return out; }
   function timeCard(thisWeek, week, t) {
     const st = studyTime(), sum = ds => ds.reduce((a, d) => { const o = st[d] || { k: 0, w: 0 }; a.k += o.k; a.w += o.w; return a; }, { k: 0, w: 0 });
@@ -985,8 +985,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="tbars two">' + days.map(col).join('') + '</div>' +
       '<div class="tlegend"><span><i class="tk"></i>KYOYO ' + mins(tot.k) + '</span><span><i class="tw"></i>WORDS ' + mins(tot.w) + '</span></div>' +
       '<div class="lead small">' + mins(tot.k + tot.w) + ' in 2 weeks.' + ja('直近2週間の合計') + '</div>' +
-      '<div class="ans-label">EARLIER' + ja('その前の2週間ずつの合計') + '</div>' +
-      [1, 2, 3].map(i => { const ds = lastDays(14 * (i + 1), t).slice(0, 14), s2 = sum(ds); return '<div class="trow"><span>' + range(ds) + '</span><span>' + mins(s2.k + s2.w) + '</span></div>'; }).join('') +
+      '<div class="ans-label">EARLIER' + ja('その前の1週間ずつの合計') + '</div>' +   // 2026-12-07 本人「ここは1週間ずつ」
+      [1, 2, 3].map(i => { const ds = lastDays(14 + 7 * i, t).slice(0, 7), s2 = sum(ds); return '<div class="trow"><span>' + range(ds) + '</span><span>' + mins(s2.k + s2.w) + '</span></div>'; }).join('') +
       '</div>';
   }
   // TODAYの切り替えの帯。教養と英単語の両方が残っているとき（か、絞っているとき）だけ出す
