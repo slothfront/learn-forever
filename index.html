@@ -1008,7 +1008,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // 読み上げ＝スマホに入っている英語の声（本人選択 M1・無料・ネット無しでも）
   let tapped = false, spoken = '';
   // 自動の読み上げのスイッチ（2026-12-03 本人「日本語も読み上げが欲しい時があるから オンオフできるようにして問題文を読み上げて欲しい時がある」→ J1・S1・E2）
-  // en＝英単語の自動（表で単語・答えで例文・SHOW EXAMPLE で例文）／ja＝教養の問い（カードが出たとき）。▶ のボタンを自分で押したときはスイッチに関係なく読む
+  // en＝英単語の自動（表で単語・答えで意味（2026-12-07〜）・SHOW EXAMPLE で例文）／ja＝教養の問い（カードが出たとき）。▶ のボタンを自分で押したときはスイッチに関係なく読む
   // 端末に覚えておく（recall.voice）。はじめは EN＝ON（今までどおり）・JA＝OFF
   const VOICE_STORE = 'recall.voice';
   let voice = { en: true, ja: false };
@@ -1138,8 +1138,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     }
     if (act === 'show') {
       shown = true; shownAt = Date.now();
-      // 英単語の答えを出したら例文を読む。SHOW EXAMPLE で例文を先に見たときは読まない（2026-12-03 本人）
-      if (cur && isWord(cur.card) && cur.card.example && voice.en && hint !== hintKey(cur)) speak(cur.card.example);
+      // 英単語の答えを出したら意味（MEANING・英語）を読む（2026-12-07 本人「自動読み上げは例文でなく意味にして」。前は例文を読んでいた）。
+      // 例文を先に見たときも、意味はまだ聞いていないので読む。例文は ▶ EXAMPLE を押せば読む
+      if (cur && isWord(cur.card) && cur.card.meaning && voice.en) speak(cur.card.meaning);
     }
     else if (act === 'hint' && cur) { hint = hintKey(cur); if (voice.en) speak(cur.card.example); }
     else if (act === 'voice') {
