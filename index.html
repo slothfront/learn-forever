@@ -145,6 +145,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .tlegend i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; }
 .tlegend i.tw { border-bottom: 2px solid var(--ink); }
 .trow { display: flex; justify-content: space-between; font-size: 15px; padding: 4px 0; border-bottom: 1px solid rgba(42,37,32,.15); }
+.trow.t3 { display: grid; grid-template-columns: 1fr 88px 88px; gap: 8px; align-items: baseline; } .trow.t3 > span:not(:first-child) { text-align: right; }
+.trow.th { font-family: 'Cormorant Garamond', 'Shippori Mincho', serif; font-weight: 700; font-size: 12px; letter-spacing: .12em; border-bottom-color: var(--ink); } .trow.th .ja { margin-top: 0; }
+.tsum { display: flex; gap: 12px; margin-top: 12px; } .tsum > div { flex: 1; font-family: 'Cormorant Garamond', 'Shippori Mincho', serif; font-weight: 700; font-size: 12px; letter-spacing: .14em; }
+.tsum b { display: block; font-size: 24px; letter-spacing: 0; line-height: 1.2; }
 .week.mini { gap: 6px; margin: 4px 0; } .week.mini .day { aspect-ratio: auto; height: 14px; border-width: 1px; }
 .lead.small { font-size: 19px; margin-top: 12px; }
 .actions .row .btn:has(.ivl) { flex-direction: column; }
@@ -984,9 +988,12 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     return '<div class="card"><div class="ans-label first">TIME, LAST 2 WEEKS' + ja('直近2週間の取り組んだ時間（分）・' + range(days)) + '</div>' +
       '<div class="tbars two">' + days.map(col).join('') + '</div>' +
       '<div class="tlegend"><span><i class="tk"></i>KYOYO ' + mins(tot.k) + '</span><span><i class="tw"></i>WORDS ' + mins(tot.w) + '</span></div>' +
-      '<div class="lead small">' + mins(tot.k + tot.w) + ' in the last 7 days.' + ja('直近1週間の合計・' + range(wk)) + '</div>' +   // 2026-12-07 本人「直近のごうけいも2週間でなく1週間」
+      // 合計と1日平均（2026-12-07 本人「この2つは合計と平均時間にして」）。平均＝7日で割る（やらなかった日も入れる）
+      '<div class="tsum"><div><b>' + mins(tot.k + tot.w) + '</b>TOTAL' + ja('直近1週間の合計・' + range(wk)) + '</div>' +
+        '<div><b>' + mins((tot.k + tot.w) / 7) + '</b>PER DAY' + ja('1日平均') + '</div></div>' +   // 2026-12-07 本人「直近のごうけいも2週間でなく1週間」
       '<div class="ans-label">EARLIER' + ja('その前の1週間ずつの合計') + '</div>' +   // 2026-12-07 本人「ここは1週間ずつ」＝直近1週間のすぐ前から7日ずつ
-      [1, 2, 3].map(i => { const ds = lastDays(7 * (i + 1), t).slice(0, 7), s2 = sum(ds); return '<div class="trow"><span>' + range(ds) + '</span><span>' + mins(s2.k + s2.w) + '</span></div>'; }).join('') +
+      '<div class="trow t3 th"><span></span><span>TOTAL' + ja('合計') + '</span><span>PER DAY' + ja('1日平均') + '</span></div>' +
+      [1, 2, 3].map(i => { const ds = lastDays(7 * (i + 1), t).slice(0, 7), s2 = sum(ds); return '<div class="trow t3"><span>' + range(ds) + '</span><span>' + mins(s2.k + s2.w) + '</span><span>' + mins((s2.k + s2.w) / 7) + '</span></div>'; }).join('') +
       '</div>';
   }
   // TODAYの切り替えの帯。教養と英単語の両方が残っているとき（か、絞っているとき）だけ出す
