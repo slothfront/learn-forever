@@ -66,6 +66,10 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
 .actions .row { display: flex; gap: 12px; }
 .actions .row .btn { flex: 1; min-height: 72px; font-size: 18px; }
 .undo { text-align: center; margin-top: 10px; }
+.skipl { text-align: center; margin-top: 2px; }
+.skipl button { background: none; border: none; font-family: 'Cormorant Garamond', 'Shippori Mincho', serif; font-size: 14px; letter-spacing: .12em; color: var(--mute); padding: 8px 12px; min-height: 44px; cursor: pointer; }
+.skipl button .ja { display: inline; margin: 0 0 0 8px; font-size: 11px; letter-spacing: .04em; }
+.btn .ja { display: inline; margin: 0 0 0 6px; color: inherit; opacity: .75; }
 .undo button { background: none; border: none; font-family: inherit; font-size: 13px; text-decoration: underline; color: var(--ink); padding: 8px 12px; min-height: 44px; }
 
 h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clamp(44px, 15vw, 68px); letter-spacing: .02em; line-height: .95; margin: 6px 0 18px; }
@@ -263,6 +267,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   function isFlag(id) { return !!(S.flags[id] && S.flags[id].on); }
   function setFlag(id, on) { S.flags[id] = { on: !!on, t: Date.now() }; }
+  // 覚えない（2026-12-07 本人「「覚えない」ボタン作って」→外して一覧で戻せる）。Ankiの「保留（Suspend）」と同じ：出題から外すだけで、覚え具合の記録は消さない。
+  // skip＝{ id: {on, t} }（印と同じく時刻の新しい方で2台を合わせる）。CARDS の NOT LEARNING から戻せる
+  function isSkip(id) { return !!(S.skip && S.skip[id] && S.skip[id].on); }
+  function setSkip(id, on) { S.skip[id] = { on: !!on, t: Date.now() }; }
+  function liveCards() { return allCards().filter(c => !isSkip(c.id)); }
   function byId(id) { return allCards().find(c => c.id === id); }
   const F = window.FSRS;
   const scheduler = F.fsrs({ request_retention: 0.9, enable_fuzz: true, enable_short_term: false });
@@ -274,11 +283,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function load() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    if (!s || !s.cards) s = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, day: null, undo: null, sim: 0 };
+    if (!s || !s.cards) s = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, day: null, undo: null, sim: 0 };
     // 古い形（1〜2段目の見本）を直す：flags は {on,t}、mine は id→カード
     Object.keys(s.flags || {}).forEach(id => { if (s.flags[id] === true) s.flags[id] = { on: true, t: 0 }; });
     if (Array.isArray(s.mine)) { const m = {}; s.mine.forEach(c => { m[c.id] = Object.assign({ t: 0 }, c); }); s.mine = m; }
-    s.mine = s.mine || {}; s.minedel = s.minedel || {}; s.flags = s.flags || {};
+    s.mine = s.mine || {}; s.minedel = s.minedel || {}; s.flags = s.flags || {}; s.skip = s.skip || {};
     return s;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -307,7 +316,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   function dueOn(dayStr, kind) {  // その日に出るカード（新しいカード＋期日が来たカード）。kind：'k'＝教養と自分のカード／'w'＝英単語／なし＝両方
     const end = endOf(dayStr), n = now();
-    const pool = allCards().filter(c => !kind || (kind === 'w') === isWord(c));
+    const pool = liveCards().filter(c => !kind || (kind === 'w') === isWord(c));
     const fresh = pool.filter(c => !S.cards[c.id] && c.date < dayStr).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.ep - b.ep || (a.id < b.id ? -1 : 1));
     const due = pool.filter(c => S.cards[c.id] && new Date(S.cards[c.id].due) <= end)
       .map(c => ({ c: c, r: scheduler.get_retrievability(revive(S.cards[c.id]), n, false) }))
@@ -349,7 +358,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const room = MAX_PER_DAY - S.day.first, wroom = MAX_WORDS_PER_DAY - (S.day.wfirst || 0);
     // 教養のカードを先に、そのあと英単語（別枠）
     const main = (k !== 'w' && room > 0 ? dueOn(today(), 'k').slice(0, room) : []).concat(k !== 'k' && wroom > 0 ? dueOn(today(), 'w').slice(0, wroom) : []);
-    const again = S.day.again.filter(id => { const c = byId(id); return c && (k === 'all' || (k === 'w') === isWord(c)); });
+    const again = S.day.again.filter(id => { const c = byId(id); return c && !isSkip(id) && (k === 'all' || (k === 'w') === isWord(c)); });
     return { main: main, again: again, n: main.length + again.length };
   }
   function current() {
@@ -372,12 +381,12 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function moreDone() { return more ? S.log.slice(more.start).filter(l => !l.retry || l.p).length : 0; }
   // その回で忘れた EXTRA のカード（今日の出し直しの列）。10枚が終わったあと（出すカードが尽きたときも）まとめてもう一度出す
   // （2026-12-02 本人「moreのとき一回間違えたら、その問題だけになるのなぜ？」＝前は MORE が終わって同じ1枚だけが続いた）
-  function moreAgain() { const k = more.kind; return S.day.again.filter(id => { const c = byId(id); return c && (k === 'all' || (k === 'w') === isWord(c)); }); }
+  function moreAgain() { const k = more.kind; return S.day.again.filter(id => { const c = byId(id); return c && !isSkip(id) && (k === 'all' || (k === 'w') === isWord(c)); }); }
   function moreSeen() { const o = {}; S.log.slice(more.start).forEach(l => { o[l.id] = 1; }); return o; }
   function practicePool(k) {
     const n = now(), t = today(), seen = more ? moreSeen() : {}, answeredToday = {};
     S.log.forEach(l => { if (ymd(new Date(l.t)) === t) answeredToday[l.id] = 1; });
-    return allCards().filter(c => S.cards[c.id] && (k === 'all' || (k === 'w') === isWord(c)) && !seen[c.id])
+    return liveCards().filter(c => S.cards[c.id] && (k === 'all' || (k === 'w') === isWord(c)) && !seen[c.id])
       .map(c => ({ c: c, r: scheduler.get_retrievability(revive(S.cards[c.id]), n, false), t: answeredToday[c.id] ? 1 : 0 }))
       .sort((a, b) => a.t - b.t || a.r - b.r).map(x => x.c);
   }
@@ -442,6 +451,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   function undo() {
     const u = S.undo; if (!u) return;
+    if (u.skip) { if (u.was) S.skip[u.id] = u.was; else delete S.skip[u.id]; S.undo = u.before || null; save(); queuePush(); return; }
     if (u.prev) S.cards[u.id] = u.prev; else delete S.cards[u.id];
     S.day = u.day; S.log.length = u.logLen;
     if (u.flag) S.flags[u.id] = u.flag; else delete S.flags[u.id];
@@ -464,23 +474,24 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (sync.err) return 'Not saved yet (' + sync.err + ').';
     return sync.at ? 'Saved to Google · ' + en(ymd(sync.at)) + ' ' + String(sync.at.getHours()).padStart(2, '0') + ':' + String(sync.at.getMinutes()).padStart(2, '0') : 'Not saved yet.';
   }
-  function share() { return { cards: S.cards, log: S.log, flags: S.flags, mine: S.mine, minedel: S.minedel }; }
+  function share() { return { cards: S.cards, log: S.log, flags: S.flags, mine: S.mine, minedel: S.minedel, skip: S.skip }; }
   // 記録を合わせる（GASの mergeState_ と同じ決まり）
   function mergeState(a, b) {
     a = a || {}; b = b || {};
-    const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {} };
+    const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {} };
     [a.cards || {}, b.cards || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id], y = out.cards[id]; if (!y || String(x.last_review || '') > String(y.last_review || '')) out.cards[id] = x; }));
     const seen = {};
     (a.log || []).concat(b.log || []).forEach(l => { const k = l.id + '|' + l.t + '|' + (l.retry ? 1 : 0); if (!seen[k]) { seen[k] = 1; out.log.push(l); } });
     out.log.sort((x, y) => (x.t < y.t ? -1 : x.t > y.t ? 1 : 0));
     [a.flags || {}, b.flags || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id]; if (!out.flags[id] || x.t > out.flags[id].t) out.flags[id] = x; }));
+    [a.skip || {}, b.skip || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id]; if (!out.skip[id] || x.t > out.skip[id].t) out.skip[id] = x; }));
     [a.minedel || {}, b.minedel || {}].forEach(m => Object.keys(m).forEach(id => { out.minedel[id] = Math.max(out.minedel[id] || 0, m[id]); }));
     [a.mine || {}, b.mine || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id]; if (!out.minedel[id] && (!out.mine[id] || (x.t || 0) > (out.mine[id].t || 0))) out.mine[id] = x; }));
-    Object.keys(out.minedel).forEach(id => { delete out.cards[id]; delete out.flags[id]; });
+    Object.keys(out.minedel).forEach(id => { delete out.cards[id]; delete out.flags[id]; delete out.skip[id]; });
     return out;
   }
   function adopt(m) {   // 合わせた結果を手元に入れる（今日の進み具合・戻すは手元だけのもの）
-    S.cards = m.cards; S.log = m.log; S.flags = m.flags; S.mine = m.mine; S.minedel = m.minedel; save();
+    S.cards = m.cards; S.log = m.log; S.flags = m.flags; S.mine = m.mine; S.minedel = m.minedel; S.skip = m.skip || {}; save();
   }
   function queuePush() { if (SAMPLE) return; clearTimeout(pushTimer); pushTimer = setTimeout(push, 2500); }
   function push() {
@@ -572,6 +583,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // ---- CARDS ----
   function released(c) { return c.field === 'MINE' || isWord(c) || c.date <= today(); }   // まだ放送していない回のカードは見せない
   function statusOf(c) {
+    if (isSkip(c.id)) return 'NOT LEARNING';
     const s = S.cards[c.id];
     if (!s) return c.date < today() ? 'NEW' : 'FROM TOMORROW';
     const lapses = s.lapses ? ' · FORGOT ×' + s.lapses : '';
@@ -580,6 +592,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function cardList() {
     const q = query.trim().toLowerCase();
     return allCards().filter(released).filter(c => {
+      if (filter === 'skip') return isSkip(c.id) && (!q || [c.q, c.a, c.en, c.note, c.word, c.meaning, c.ja].join(' ').toLowerCase().indexOf(q) >= 0);
       if (filter === 'fix') return isFlag(c.id) && !isWord(c) && (!q || [c.q, c.a, c.en, c.note].join(' ').toLowerCase().indexOf(q) >= 0);
       if (filter === 'mine' && c.field !== 'MINE') return false;
       if ((filter === 'words') !== isWord(c)) return false;   // 英単語は WORDS にだけ出す（3,600語まで増えるので ALL に混ぜない）
@@ -589,7 +602,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   function listHtml() {
     const list = cardList();
-    if (!list.length) return '<div class="empty">' + (query ? 'No cards match.' : filter === 'fix' ? 'No cards marked to fix.' : filter === 'mine' ? 'No cards of your own yet.' : filter === 'words' ? 'No words yet.' : 'No cards yet.') + '</div>';
+    if (!list.length) return '<div class="empty">' + (query ? 'No cards match.' : filter === 'skip' ? 'No cards set to not learn.<span class="ja">「覚えない」にしたカードはここに出ます。ここから戻せます</span>' : filter === 'fix' ? 'No cards marked to fix.' : filter === 'mine' ? 'No cards of your own yet.' : filter === 'words' ? 'No words yet.' : 'No cards yet.') + '</div>';
     const LIMIT = 200;   // 英単語が増えても重くならないように
     return list.slice(0, LIMIT).map(c => {
       if (isWord(c)) return wordItem(c);
@@ -606,6 +619,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
           '<div class="item-acts">' +
             (c.ep ? '<button class="btn small" data-act="read" data-ep="' + c.ep + '">READ EP. ' + c.ep + '</button>' : '') +
             '<button class="btn small' + (isFlag(c.id) ? ' on' : '') + '" data-act="flag" data-id="' + esc(c.id) + '">' + (isFlag(c.id) ? 'MARKED TO FIX' : 'FIX THIS CARD') + '</button>' +
+            skipBtn(c) +
             (c.field === 'MINE' ? '<button class="btn small" data-act="del" data-id="' + esc(c.id) + '">DELETE</button>' : '') +
           '</div></div>' : '') +
         '</div>';
@@ -619,16 +633,20 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
         '<span class="item-q w">' + esc(c.word) + '</span>' +
         '<span class="item-st">' + esc(statusOf(c)) + '</span></button>' +
       (open ? '<div class="item-body">' + wordBack(c) +
-        '<div class="item-acts">' + flagBtn(c, 'data-id="' + esc(c.id) + '"') + '</div></div>' : '') +
+        '<div class="item-acts">' + flagBtn(c, 'data-id="' + esc(c.id) + '"') + skipBtn(c) + '</div></div>' : '') +
       '</div>';
+  }
+  function skipBtn(c) {   // CARDS で開いたカードの「覚えない」／「戻す」
+    return isSkip(c.id) ? '<button class="btn small on" data-act="skip" data-id="' + esc(c.id) + '">LEARN AGAIN<span class="ja">戻す（また出題する）</span></button>'
+      : '<button class="btn small" data-act="skip" data-id="' + esc(c.id) + '">NOT LEARNING<span class="ja">覚えない</span></button>';
   }
   function renderCards() {
     if (view && view.ep) return renderEpisode(view.ep);
     if (view && view.add) return renderAdd();
-    const nFix = allCards().filter(c => isFlag(c.id) && !isWord(c)).length, nMine = Object.keys(S.mine || {}).length;
+    const nFix = allCards().filter(c => isFlag(c.id) && !isWord(c)).length, nMine = Object.keys(S.mine || {}).length, nSkip = allCards().filter(c => isSkip(c.id)).length;
     app.innerHTML = header(null) +
       '<div class="search"><input id="q" type="search" placeholder="Search" value="' + esc(query) + '" autocomplete="off"></div>' +
-      '<div class="filters">' + [['all', 'ALL'], ['fix', 'TO FIX' + (nFix ? ' ' + nFix : '')], ['mine', 'MINE' + (nMine ? ' ' + nMine : '')]].concat(WORDS.length ? [['words', 'WORDS ' + WORDS.length]] : []).map(f =>
+      '<div class="filters">' + [['all', 'ALL'], ['fix', 'TO FIX' + (nFix ? ' ' + nFix : '')], ['mine', 'MINE' + (nMine ? ' ' + nMine : '')]].concat(WORDS.length ? [['words', 'WORDS ' + WORDS.length]] : []).concat(nSkip || filter === 'skip' ? [['skip', 'NOT LEARNING ' + nSkip]] : []).map(f =>
         '<button class="filter' + (filter === f[0] ? ' on' : '') + '" data-act="filter" data-f="' + f[0] + '">' + f[1] + '</button>').join('') +
         '<button class="btn small add" data-act="add">+ ADD</button></div>' +
       '<div id="list">' + listHtml() + '</div><div class="grow"></div>' + footer;
@@ -741,7 +759,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   const ja2 = s => '<span class="ja">' + s + '</span>';
   function statPool() {   // 切り替えの範囲で、もう出てきたカード（まだ放送前のカードは数えない）
     const t = today();
-    return allCards().filter(c => (statKind === 'all' || (statKind === 'w') === isWord(c)) && (S.cards[c.id] || !c.date || c.date < t));
+    return liveCards().filter(c => (statKind === 'all' || (statKind === 'w') === isWord(c)) && (S.cards[c.id] || !c.date || c.date < t));
   }
   function ivlOf(s) {
     let d = s.scheduled_days;
@@ -930,7 +948,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="q">' + esc(c.q) + '</div>';
     if (!shown) {
       h += '<div class="hint">Say the answer in your head, then tap the lower half.</div></div>' +
-        '<div class="grow"></div><div class="actions"><button class="btn show" data-act="show">SHOW ANSWER</button>' + undoLink() + '</div>';
+        '<div class="grow"></div><div class="actions"><button class="btn show" data-act="show">SHOW ANSWER</button>' + undoLink() + skipLink() + '</div>';
     } else {
       h += '<div class="ans-label">ANSWER</div><div><span class="a">' + esc(c.a) + '</span></div>' +
         (c.en ? '<div class="en">' + esc(c.en) + '</div>' : '') +
@@ -939,7 +957,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
         '<div class="fix"><button class="btn small' + (isFlag(c.id) ? ' on' : '') + '" data-act="flag">' + (isFlag(c.id) ? 'MARKED TO FIX' : 'FIX THIS CARD') + '</button></div></div>' +
         '<div class="grow"></div><div class="actions"><div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
-        '<button class="btn primary" data-act="ok">GOT IT</button></div>' + undoLink() + '</div>';
+        '<button class="btn primary" data-act="ok">GOT IT</button></div>' + undoLink() + skipLink() + '</div>';
     }
     app.innerHTML = h;
     // 教養の問いを読む（JA VOICE が ON のとき・カードが出たとき1回。最初の1枚は押してから＝ブラウザの決まり）
@@ -973,7 +991,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
           '<div class="hint">Guess the meaning from the sentence, then tap the lower half.<span class="ja">例文を見たので、この語は「忘れた」として記録します</span></div></div>'
         : '<div class="hint">What does it mean? Think, then tap the lower half.</div></div>') +
         // 一番下の大きなボタン＝例文がまだなら SHOW EXAMPLE、出したら（例文の無い語も）SHOW ANSWER（2026-12-02 本人 L1）
-        '<div class="grow"></div><div class="actions">' + (c.example && !hinted ? '<button class="btn show" data-act="hint">SHOW EXAMPLE</button>' : '<button class="btn show" data-act="show">SHOW ANSWER</button>') + undoLink() + '</div>';
+        '<div class="grow"></div><div class="actions">' + (c.example && !hinted ? '<button class="btn show" data-act="hint">SHOW EXAMPLE</button>' : '<button class="btn show" data-act="show">SHOW ANSWER</button>') + undoLink() + skipLink() + '</div>';
     } else {
       h += wordBack(c) + '<div class="fix">' + flagBtn(c) + '</div></div>' +
         '<div class="grow"></div><div class="actions">' +
@@ -982,7 +1000,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
           '<div class="row"><button class="btn" data-act="ng">NEXT &nbsp;&#10005; FORGOT</button></div>'
         : '<div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
-        '<button class="btn primary" data-act="ok">GOT IT</button></div>') + undoLink() + '</div>';
+        '<button class="btn primary" data-act="ok">GOT IT</button></div>') + undoLink() + skipLink() + '</div>';
     }
     app.innerHTML = h;
     if (!shown && tapped && voice.en && spoken !== c.id + (cur.retry ? 'r' : '')) { spoken = c.id + (cur.retry ? 'r' : ''); speak(c.word); }   // 単語が出たら1回読む（最初の1枚は押してから＝ブラウザの決まり）
@@ -1012,6 +1030,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     } catch (e) {}
   }
   function undoLink() { return S.undo ? '<div class="undo"><button data-act="undo">Undo</button></div>' : ''; }
+  // 出題中の「覚えない」（表でも答えでも）。押すとこのカードを今後出さない＝CARDS の NOT LEARNING から戻せる
+  function skipLink() { return '<div class="skipl"><button data-act="skip">NOT LEARNING<span class="ja">覚えない（今後出さない）</span></button></div>'; }
 
   function renderDone() {
     if (kind !== 'all') {   // 絞った方だけ終わった（もう片方が残っている）
@@ -1056,6 +1076,14 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     toastEl.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 1500);
   }
+  function skipToast(card) {
+    const label = isWord(card) ? card.word : (card.q || '');
+    toastFor = card.id;
+    toastEl.className = 'toast ng';
+    toastEl.innerHTML = '<b>NOT LEARNING</b><span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span><u>Undo</u>';
+    toastEl.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 3000);   // 答えより長めに出す（押しまちがいに気づけるように）
+  }
   function hideToast() { toastEl.hidden = true; clearTimeout(toastTimer); }
   toastEl.addEventListener('click', function () {
     hideToast();
@@ -1093,6 +1121,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       if (act === 'open') { openId = openId === id ? null : id; document.getElementById('list').innerHTML = listHtml(); return; }
       if (act === 'filter') { filter = b.dataset.f; openId = null; }
       else if (act === 'flag') { setFlag(id, !isFlag(id)); save(); queuePush(); document.getElementById('list').innerHTML = listHtml(); return; }
+      else if (act === 'skip') { setSkip(id, !isSkip(id)); save(); queuePush(); if (filter === 'skip') openId = null; }
       else if (act === 'del') { if (!confirm('Delete this card?')) return; delete S.mine[id]; S.minedel[id] = Date.now(); delete S.cards[id]; delete S.flags[id]; save(); queuePush(); openId = null; }
       else if (act === 'read') { view = { ep: +b.dataset.ep }; }
       else if (act === 'back') { if (history.state && history.state.lf && history.state.v) { history.back(); return; } view = null; }
@@ -1135,6 +1164,13 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       feedback(cur.card, ok, ex);
     }
     else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
+    else if (act === 'skip' && cur) {
+      const id = cur.card.id;
+      S.undo = { skip: 1, id: id, was: S.skip[id] ? Object.assign({}, S.skip[id]) : null, before: S.undo };
+      setSkip(id, true); save(); queuePush();
+      shown = false; hint = ''; spoken = ''; window.scrollTo(0, 0);
+      skipToast(cur.card);
+    }
     else if (act === 'undo') { undo(); shown = false; hint = ''; hideToast(); }
     else if (act === 'nextday') { S.sim = (S.sim || 0) + 1; save(); shown = false; }
     else if (act === 'reset') { if (confirm('Erase the sample records and start over?')) { localStorage.removeItem(KEY); S = load(); seedWords(); shown = false; } }

@@ -149,10 +149,11 @@ function episode_(n) {
 }
 
 // ---- 記録を合わせる（アプリの mergeState_ と同じ決まり） ----
-// cards＝最後に答えた方／log＝和（id＋時刻で重ならない）／flags・mine＝印や作った時刻の新しい方／minedel＝消したカード
+// cards＝最後に答えた方／log＝和（id＋時刻で重ならない）／flags・skip・mine＝印や作った時刻の新しい方／minedel＝消したカード
+// skip＝「覚えない」（2026-12-07）。出題とまとめの数から外す。覚え具合の記録は残す
 function mergeState_(a, b) {
   a = a || {}; b = b || {};
-  const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {} };
+  const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {} };
   [a.cards || {}, b.cards || {}].forEach(function (m) {
     Object.keys(m).forEach(function (id) {
       const x = m[id], y = out.cards[id];
@@ -168,13 +169,16 @@ function mergeState_(a, b) {
   [a.flags || {}, b.flags || {}].forEach(function (m) {
     Object.keys(m).forEach(function (id) { const x = m[id]; if (!out.flags[id] || x.t > out.flags[id].t) out.flags[id] = x; });
   });
+  [a.skip || {}, b.skip || {}].forEach(function (m) {
+    Object.keys(m).forEach(function (id) { const x = m[id]; if (!out.skip[id] || x.t > out.skip[id].t) out.skip[id] = x; });
+  });
   [a.minedel || {}, b.minedel || {}].forEach(function (m) {
     Object.keys(m).forEach(function (id) { out.minedel[id] = Math.max(out.minedel[id] || 0, m[id]); });
   });
   [a.mine || {}, b.mine || {}].forEach(function (m) {
     Object.keys(m).forEach(function (id) { const x = m[id]; if (!out.minedel[id] && (!out.mine[id] || (x.t || 0) > (out.mine[id].t || 0))) out.mine[id] = x; });
   });
-  Object.keys(out.minedel).forEach(function (id) { delete out.cards[id]; delete out.flags[id]; });
+  Object.keys(out.minedel).forEach(function (id) { delete out.cards[id]; delete out.flags[id]; delete out.skip[id]; });
   return out;
 }
 
@@ -199,7 +203,9 @@ function push_(incoming) {
 function groupOf_(id) { const m = /^kyoyo-(\d+)-/.exec(id); return m ? 'ep' + m[1] : id; }
 function summary_(s) {
   const MAX_PER_DAY = 20, MAX_WORDS_PER_DAY = 10, DAY = 86400000, SPREAD_FROM = 2;
-  const now = new Date(), cards = s.cards || {}, del = s.minedel || {};
+  const now = new Date(), cards = s.cards || {}, del = {};
+  Object.keys(s.minedel || {}).forEach(function (id) { del[id] = 1; });
+  Object.keys(s.skip || {}).forEach(function (id) { if (s.skip[id].on) del[id] = 1; });   // 覚えないカードも、出る枚数・苦手・印から外す
   const lapses = {}, lastNg = {}, days = {};
   (s.log || []).forEach(function (l) {
     if (l.retry) return;
@@ -235,14 +241,14 @@ function summary_(s) {
       busy[g] = 1; return true;
     }).length;
     const total = Math.min(MAX_PER_DAY, fresh + due);
-    const wn = words.filter(function (w) { return cards[w.id] ? new Date(cards[w.id].due) <= end : w.date < d; }).length;
+    const wn = words.filter(function (w) { return !del[w.id] && (cards[w.id] ? new Date(cards[w.id].due) <= end : w.date < d); }).length;
     byDate[d] = { total: total, new: Math.min(fresh, total), review: Math.max(0, total - Math.min(fresh, total)), words: Math.min(MAX_WORDS_PER_DAY, wn) };
   }
-  const weak = Object.keys(lapses).filter(function (id) { return lapses[id] >= 2 && cards[id] && !wordIds[id]; })
+  const weak = Object.keys(lapses).filter(function (id) { return lapses[id] >= 2 && cards[id] && !wordIds[id] && !del[id]; })
     .sort(function (x, y) { return lapses[y] - lapses[x] || (lastNg[y] > lastNg[x] ? 1 : -1); }).slice(0, 10)
     .map(function (id) { return { id: id, lapses: lapses[id] }; });
-  const flags = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && !wordIds[id]; }).slice(0, 20);
-  const wordsPic = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && wordIds[id] && !hasPic[id]; }).slice(0, 10);   // 絵がまだ無い語だけ
+  const flags = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && !wordIds[id] && !del[id]; }).slice(0, 20);
+  const wordsPic = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && wordIds[id] && !hasPic[id] && !del[id]; }).slice(0, 10);   // 絵がまだ無い語だけ
   return { by_date: byDate, updated: s.updated, learned: Object.keys(cards).filter(function (id) { return !wordIds[id]; }).length,
            words: Object.keys(cards).filter(function (id) { return wordIds[id]; }).length, weak: weak, flags: flags, words_pic: wordsPic,
            days: Object.keys(days).sort().slice(-14) };
