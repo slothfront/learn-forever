@@ -146,6 +146,19 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .trow { display: flex; justify-content: space-between; font-size: 15px; padding: 4px 0; border-bottom: 1px solid rgba(42,37,32,.15); }
 .week.mini { gap: 6px; margin: 4px 0; } .week.mini .day { aspect-ratio: auto; height: 14px; border-width: 1px; }
 .lead.small { font-size: 19px; margin-top: 12px; }
+.actions .row .btn:has(.ivl) { flex-direction: column; }
+.btn .ivl { display: block; letter-spacing: .1em; font-family: 'Shippori Mincho', serif; font-size: 12px; font-weight: 500; letter-spacing: .06em; margin-top: 2px; opacity: .85; }
+.streak { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--ink); }
+.streak .sn { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 46px; line-height: 1; color: var(--blue); font-variant-numeric: lining-nums; }
+.streak .sl { flex: 1; font-family: 'Cormorant Garamond', 'Shippori Mincho', serif; font-weight: 700; font-size: 15px; letter-spacing: .16em; }
+.streak .sb { text-align: right; font-family: 'Cormorant Garamond', 'Shippori Mincho', serif; font-weight: 700; font-size: 12px; letter-spacing: .14em; }
+.streak .sb b { display: block; font-size: 26px; letter-spacing: 0; line-height: 1; }
+.pweeks { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--ink); }
+.pw { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.pw .wl { width: 96px; font-family: 'Cormorant Garamond', 'Shippori Mincho', serif; font-weight: 700; font-size: 12px; letter-spacing: .12em; }
+.pw .wl .ja { margin-top: 0; }
+.pw .week.mini { flex: 1; margin: 0; }
+.pw .wn { width: 54px; text-align: right; font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 14px; }
 /* 小さく添える日本語（LOGの画面・2026-11-29 本人「英語過ぎて意味がわからない。小さく日本語を添えて」） */
 .ja { display: block; font-family: 'Shippori Mincho', serif; font-style: normal; font-weight: 500; font-size: 11px; letter-spacing: .04em; color: var(--mute); margin-top: 3px; line-height: 1.5; text-transform: none; }
 .stat.ok .ja { color: var(--card); opacity: .8; }
@@ -428,12 +441,28 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 
   // hard＝Ankiの Hard（2026-12-02 R1で例文を見てからの「思い出せた」に使っていたが、2026-12-04 本人「例文見てわかってもあんまり意味ないかも」→E1＝忘れた扱いに。今は使っていない）
   // ex＝英単語で例文を見てから答えた（記録に x:1 を残す。ok は呼ぶ側で必ず false にする）
+  // GOT IT を押したら次は何日後か（2026-12-07 本人「Got it に次が何日後か表示して」）。答えの画面で先に計算して GOT IT のボタンに出し、
+  // 押したらその計算をそのまま使う＝表示と実際がずれない（FSRSのゆらぎは計算した時刻で決まるため）。出し直し（AGAIN）・練習は間隔が変わらないので出さない
+  let preview = null;
+  function gotItDays(cur) {
+    if (!cur || cur.retry || cur.practice) return null;
+    const c = cur.card, reps = S.cards[c.id] ? (S.cards[c.id].reps || 0) : -1;
+    if (!preview || preview.id !== c.id || preview.reps !== reps || preview.day !== today()) {
+      const n = now(), before = S.cards[c.id] ? revive(S.cards[c.id]) : F.createEmptyCard(n);
+      preview = { id: c.id, reps: reps, day: today(), res: scheduler.next(before, n, F.Rating.Good) };
+    }
+    return preview.res.card.scheduled_days;
+  }
+  function daysJa(d) { return d === 1 ? '明日' : d + '日後'; }
+  function gotItTag(cur) { const d = gotItDays(cur); return d ? '<span class="ivl">' + daysJa(d) + '</span>' : ''; }
   function answer(card, ok, retry, hard, ex) {
     const n = now();
     S.undo = { id: card.id, prev: S.cards[card.id] || null, day: JSON.parse(JSON.stringify(S.day)), logLen: S.log.length, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null };
     if (!retry) {
       const before = S.cards[card.id] ? revive(S.cards[card.id]) : F.createEmptyCard(n);
-      const res = scheduler.next(before, n, ok ? (hard ? F.Rating.Hard : F.Rating.Good) : F.Rating.Again);
+      const pre = ok && !hard && preview && preview.id === card.id && preview.reps === (S.cards[card.id] ? (S.cards[card.id].reps || 0) : -1) && preview.day === today() ? preview.res : null;
+      const res = pre || scheduler.next(before, n, ok ? (hard ? F.Rating.Hard : F.Rating.Good) : F.Rating.Again);
+      preview = null;
       S.cards[card.id] = res.card;
       if (isWord(card)) S.day.wfirst = (S.day.wfirst || 0) + 1; else S.day.first++;
       const lg = { id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, s: +res.card.stability.toFixed(2), d: +res.card.difficulty.toFixed(2), days: res.card.scheduled_days };
@@ -723,6 +752,34 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   function mins(sec) { const m = Math.round(sec / 60); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
   function mondayOf(d) { const x = new Date(d); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+  // THIS WEEK が月曜に0へ戻るのが寂しい（2026-12-07 本人）→ W1 連続記録＋自己ベスト・W2 前の3週をならべる
+  function dayNum(ds) { const [y, m, d] = ds.split('-').map(Number); return Math.round(new Date(y, m - 1, d, 12) / 864e5); }
+  function streakHtml(done, t) {
+    let best = 0, run = 0, prev = null;
+    Object.keys(done).sort().forEach(d => { run = prev !== null && dayNum(d) - prev === 1 ? run + 1 : 1; best = Math.max(best, run); prev = dayNum(d); });
+    const x = now(); x.setHours(12, 0, 0, 0);
+    const todayDone = !!done[t];
+    if (!todayDone) x.setDate(x.getDate() - 1);   // 今日まだでも、昨日まで続いていれば切れていない
+    let cur = 0; while (done[ymd(x)]) { cur++; x.setDate(x.getDate() - 1); }
+    if (!best) return '';
+    const sub = cur ? (todayDone ? cur + '日連続' : cur + '日連続（今日やると' + (cur + 1) + '日）') : '今日から、また1日目';
+    return '<div class="streak"><div class="sn">' + cur + '</div><div class="sl">' + (cur === 1 ? 'DAY' : 'DAYS') + ' IN A ROW<span class="ja">' + sub + '</span></div>' +
+      '<div class="sb"><b>' + best + '</b>BEST<span class="ja">自己ベスト</span></div></div>';
+  }
+  function pastWeeksHtml(done, week) {
+    const first = Object.keys(done).sort()[0];
+    if (!first) return '';
+    const names = [['LAST WEEK', '先週'], ['2 WEEKS AGO', '2週前'], ['3 WEEKS AGO', '3週前']];
+    const rows = [1, 2, 3].map(i => {
+      const w = week(i);
+      if (w[6] < first) return '';   // 使い始める前の週は出さない
+      const n = w.filter(d => done[d]).length;
+      return '<div class="pw"><span class="wl">' + names[i - 1][0] + '<span class="ja">' + names[i - 1][1] + '</span></span>' +
+        '<div class="week mini">' + w.map(d => '<span class="day' + (done[d] ? ' on' : '') + '"></span>').join('') + '</div>' +
+        '<span class="wn">' + n + (n === 1 ? ' day' : ' days') + '</span></div>';
+    }).join('');
+    return rows ? '<div class="pweeks">' + rows + '</div>' : '';
+  }
   function renderLog() {
     const done = daysReviewed(), t = today(), mon = mondayOf(now());
     const week = i => { const m = new Date(mon); m.setDate(m.getDate() - 7 * i); return [0, 1, 2, 3, 4, 5, 6].map(k => { const d = new Date(m); d.setDate(d.getDate() + k); return ymd(d); }); };
@@ -738,6 +795,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     let h = header(null) + '<div class="card"><div class="ans-label first">THIS WEEK</div>' +
       '<div class="week">' + thisWeek.map(d => cell(d, true)).join('') + '</div>' +
       '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' this week.</div>' +
+      streakHtml(done, t) + pastWeeksHtml(done, week) +
       '</div>' + timeCard(thisWeek, week, t) + '<div class="stats grid">' +
       '<div class="stat"><div class="n">' + learned + '</div><div class="l">CARDS LEARNED' + ja('覚え始めたカード') + '</div></div>' +
       '<div class="stat"><div class="n">' + weekLog.length + '</div><div class="l">REVIEWS THIS WEEK' + ja('今週の復習の回数') + '</div></div>' +
@@ -957,7 +1015,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
         '<div class="fix"><button class="btn small' + (isFlag(c.id) ? ' on' : '') + '" data-act="flag">' + (isFlag(c.id) ? 'MARKED TO FIX' : 'FIX THIS CARD') + '</button></div></div>' +
         '<div class="grow"></div><div class="actions"><div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
-        '<button class="btn primary" data-act="ok">GOT IT</button></div>' + undoLink() + skipLink() + '</div>';
+        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>' + undoLink() + skipLink() + '</div>';
     }
     app.innerHTML = h;
     // 教養の問いを読む（JA VOICE が ON のとき・カードが出たとき1回。最初の1枚は押してから＝ブラウザの決まり）
@@ -1000,7 +1058,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
           '<div class="row"><button class="btn" data-act="ng">NEXT &nbsp;&#10005; FORGOT</button></div>'
         : '<div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
-        '<button class="btn primary" data-act="ok">GOT IT</button></div>') + undoLink() + skipLink() + '</div>';
+        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>') + undoLink() + skipLink() + '</div>';
     }
     app.innerHTML = h;
     if (!shown && tapped && voice.en && spoken !== c.id + (cur.retry ? 'r' : '')) { spoken = c.id + (cur.retry ? 'r' : ''); speak(c.word); }   // 単語が出たら1回読む（最初の1枚は押してから＝ブラウザの決まり）
@@ -1067,12 +1125,12 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // F2＝振動：GOT IT＝短く1回／FORGOT＝短く2回（Androidのブラウザ。マナーモードでは震えないことがある）
   const toastEl = document.getElementById('toast');
   let toastTimer = null, toastFor = '';
-  function feedback(card, ok, ex) {
+  function feedback(card, ok, ex, days) {
     try { if (navigator.vibrate) navigator.vibrate(ok ? 35 : [35, 90, 35]); } catch (e) {}
     const label = isWord(card) ? card.word : (card.q || '');
     toastFor = card.id;
     toastEl.className = 'toast ' + (ok ? 'ok' : 'ng');
-    toastEl.innerHTML = '<b>' + (ok ? '&#10003; GOT IT' : ex ? '&#10005; EXAMPLE USED' : '&#10005; FORGOT') + '</b><span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span><u>Undo</u>';
+    toastEl.innerHTML = '<b>' + (ok ? '&#10003; GOT IT' + (days ? ' · ' + daysJa(days) : '') : ex ? '&#10005; EXAMPLE USED' : '&#10005; FORGOT') + '</b><span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span><u>Undo</u>';
     toastEl.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 1500);
   }
@@ -1162,7 +1220,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       if (cur.practice) practiceAnswer(cur.card, ok);
       else answer(cur.card, ok, cur.retry, false, ex);
       shown = false; hint = ''; spoken = ''; window.scrollTo(0, 0);
-      feedback(cur.card, ok, ex);
+      const st = !cur.retry && !cur.practice && S.cards[cur.card.id];
+      feedback(cur.card, ok, ex, ok && st ? st.scheduled_days : null);
     }
     else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
     else if (act === 'skip' && cur) {
