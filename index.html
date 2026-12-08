@@ -202,6 +202,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .usedex { font-size: 12px; color: var(--mute); text-align: center; margin-bottom: 8px; }
 .btn .bsub { display: block; font-size: 12px; letter-spacing: .12em; font-weight: 700; margin-top: 4px; opacity: .85; }
 .btn:has(.bsub) { flex-direction: column; }
+.btn .bmain { white-space: nowrap; letter-spacing: .06em; }
 .wex { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 20px; line-height: 1.5; margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--ink); }
 .item-q.w { font-family: 'Cormorant Garamond', serif; font-size: 22px; }
 .stat.wide { grid-column: span 2; }
@@ -1061,7 +1062,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (!shown) {
       h += '<div>' + sayBtn('w:' + c.id, 'SAY IT') + '</div>' +
         (hinted ? '<div class="wex">' + esc(c.example) + '</div><div class="item-acts">' + sayBtn('e:' + c.id, 'EXAMPLE') + '</div>' +
-          '<div class="hint">Guess the meaning from the sentence, then tap the lower half.<span class="ja">答えの画面で「例文で分かった（忘れた）」か「もともと分かっていた（覚えていた）」かを選びます</span></div></div>'
+          '<div class="hint">Guess the meaning from the sentence, then tap the lower half.<span class="ja">答えの画面で「分かっていなかった（忘れた）」か「もともと分かっていた（覚えていた）」かを選びます</span></div></div>'
         : '<div class="hint">What does it mean? Think, then tap the lower half.</div></div>') +
         // 一番下の大きなボタン＝例文がまだなら SHOW EXAMPLE、出したら（例文の無い語も）SHOW ANSWER（2026-12-02 本人 L1）
         '<div class="grow"></div><div class="actions">' + (c.example && !hinted ? '<button class="btn show" data-act="hint">SHOW EXAMPLE</button>' : '<button class="btn show" data-act="show">SHOW ANSWER</button>') + undoLink() + skipLink() + '</div>';
@@ -1069,9 +1070,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       h += wordBack(c) + '<div class="fix">' + flagBtn(c) + '</div></div>' +
         '<div class="grow"></div><div class="actions">' +
         // 例文を見たあと（2026-12-04 本人 E1＝例文で分かったら忘れた扱い → 2026-12-08 本人「答えが分かっていても例題を聞いて確かめたい時がある。この時はforgotにしないで」→ K1）。
-        // 左＝NEEDED IT（例文で分かった＝FORGOTと同じ）／右＝KNEW IT（もともと分かっていた＝GOT ITと同じ）。触る場所の左右も同じ
-        (hinted ? '<div class="usedex">Did you need the example?<span class="ja">例文で分かった＝忘れた（' + (cur.practice ? '練習なので間隔は変わりません' : 'あとでもう一度出ます') + '）／もともと分かっていた＝覚えていた</span></div>' +
-          '<div class="row"><button class="btn" data-act="ng">NEEDED IT<span class="bsub">&#10005; FORGOT</span></button>' +
+        // 左＝DIDN'T KNOW（例文で分かった・例文でも分からなかった＝FORGOTと同じ。2026-12-08 本人「例文見てもわからない時はneed itはそぐわない」→N2）／右＝KNEW IT（もともと分かっていた＝GOT ITと同じ）。触る場所の左右も同じ
+        (hinted ? '<div class="usedex">Did you know it before the example?<span class="ja">分かっていなかった＝忘れた（' + (cur.practice ? '練習なので間隔は変わりません' : 'あとでもう一度出ます') + '）／もともと分かっていた＝覚えていた</span></div>' +
+          '<div class="row"><button class="btn" data-act="ng"><span class="bmain">DIDN&rsquo;T KNOW</span><span class="bsub">&#10005; FORGOT</span></button>' +
           '<button class="btn primary" data-act="ok">KNEW IT<span class="bsub">&#10003; GOT IT' + gotItTag(cur) + '</span></button></div>'
         : '<div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
@@ -1233,7 +1234,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     else if (act === 'irange') { ivlRange = b.dataset.k; }
     else if (act === 'ok' || act === 'ng') {
       if (!cur || Date.now() - shownAt < 350) return;      // 押しまちがい（二度押し）よけ
-      const ex = isWord(cur.card) && !!cur.card.example && hint === hintKey(cur), ok = act === 'ok';   // 例文を見たあとは NEEDED IT＝忘れた／KNEW IT＝覚えていた（K1）
+      const ex = isWord(cur.card) && !!cur.card.example && hint === hintKey(cur), ok = act === 'ok';   // 例文を見たあとは DIDN'T KNOW＝忘れた／KNEW IT＝覚えていた（K1）
       if (cur.practice) practiceAnswer(cur.card, ok);
       else answer(cur.card, ok, cur.retry, false, ex);
       shown = false; hint = ''; spoken = ''; window.scrollTo(0, 0);
