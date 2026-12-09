@@ -114,7 +114,7 @@ function dataAll_() {
 
 // 英単語のファイルが変わったかの印（アプリは印が変わったときだけ words を取り直す）
 function wordsStamp_() {
-  return jsonFiles_('words_').concat(jsonFiles_('wordpic_')).map(function (f) { return f.getName() + '@' + f.getLastUpdated().getTime(); }).join(',');
+  return jsonFiles_('words_').concat(jsonFiles_('wordpic_'), jsonFiles_('goro_')).map(function (f) { return f.getName() + '@' + f.getLastUpdated().getTime(); }).join(',');
 }
 function wordPics_() {   // id → 絵のファイル名（後のファイルが上書き）
   const pic = {};
@@ -123,12 +123,20 @@ function wordPics_() {   // id → 絵のファイル名（後のファイルが
   });
   return pic;
 }
+// ゴロ（2026-12-09 本人「最終手段はゴロで覚える」）。goro_*.json＝[{id, goro}]（毎朝の自動が書く・後のファイルが上書き）
+function wordGoros_() {
+  const g = {};
+  jsonFiles_('goro_').forEach(function (f) {
+    JSON.parse(f.getBlob().getDataAsString('UTF-8')).forEach(function (p) { if (p && p.id && p.goro) g[p.id] = String(p.goro); });
+  });
+  return g;
+}
 function wordsList_() {
-  const byId = {}, pic = wordPics_();
+  const byId = {}, pic = wordPics_(), goro = wordGoros_();
   jsonFiles_('words_').forEach(function (f) {
     JSON.parse(f.getBlob().getDataAsString('UTF-8')).forEach(function (w) { byId[w.id] = w; });
   });
-  return Object.keys(byId).map(function (k) { const w = byId[k]; if (pic[w.id]) w.img = pic[w.id]; return w; });
+  return Object.keys(byId).map(function (k) { const w = byId[k]; if (pic[w.id]) w.img = pic[w.id]; if (goro[w.id]) w.goro = goro[w.id]; return w; });
 }
 function words_() {
   const cf = folder_(), imgUrl = {};
@@ -151,9 +159,10 @@ function episode_(n) {
 // ---- 記録を合わせる（アプリの mergeState_ と同じ決まり） ----
 // cards＝最後に答えた方／log＝和（id＋時刻で重ならない）／flags・skip・mine＝印や作った時刻の新しい方／minedel＝消したカード
 // skip＝「覚えない」（2026-12-07）。出題とまとめの数から外す。覚え具合の記録は残す
+// goro＝「ゴロが欲しい」英単語（2026-12-09）。flags と同じく時刻の新しい方
 function mergeState_(a, b) {
   a = a || {}; b = b || {};
-  const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {} };
+  const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {} };
   [a.cards || {}, b.cards || {}].forEach(function (m) {
     Object.keys(m).forEach(function (id) {
       const x = m[id], y = out.cards[id];
@@ -171,6 +180,9 @@ function mergeState_(a, b) {
   });
   [a.skip || {}, b.skip || {}].forEach(function (m) {
     Object.keys(m).forEach(function (id) { const x = m[id]; if (!out.skip[id] || x.t > out.skip[id].t) out.skip[id] = x; });
+  });
+  [a.goro || {}, b.goro || {}].forEach(function (m) {
+    Object.keys(m).forEach(function (id) { const x = m[id]; if (!out.goro[id] || x.t > out.goro[id].t) out.goro[id] = x; });
   });
   [a.minedel || {}, b.minedel || {}].forEach(function (m) {
     Object.keys(m).forEach(function (id) { out.minedel[id] = Math.max(out.minedel[id] || 0, m[id]); });
@@ -199,7 +211,8 @@ function push_(incoming) {
 // 定期実行が読むまとめ（④・2026-11-28）。朝のブリーフィング（news-check）が Drive の検索の抜粋だけで読めるよう小さく保つ（2,000字まで）。
 //  by_date＝今日から7日分の「その日に出る枚数」（新しいカード＋期日の来たカード・1日20枚まで＝アプリと同じ）
 //  weak＝苦手なカード（最初の答えで2回以上忘れた・多い順に10枚）＝毎週の原稿づくりが「苦手なカードからの1問」に使う。英単語は入れない
-//  by_date の words＝その日に出る英単語の枚数（別枠・1日10枚まで）／words_pic＝「絵が欲しい」印の付いた英単語（毎週の絵づくりが使う）
+//  by_date の words＝その日に出る英単語の枚数（別枠・1日10枚まで）／words_pic＝「絵が欲しい」印の付いた英単語（毎朝の絵づくりが使う）
+//  words_goro＝「ゴロが欲しい」印の付いた英単語でゴロがまだ無いもの（毎朝のゴロづくりが使う・2026-12-09）
 function groupOf_(id) { const m = /^kyoyo-(\d+)-/.exec(id); return m ? 'ep' + m[1] : id; }
 function summary_(s) {
   const MAX_PER_DAY = 20, MAX_WORDS_PER_DAY = 10, DAY = 86400000, SPREAD_FROM = 2;
@@ -220,8 +233,8 @@ function summary_(s) {
   var all = Object.keys(byId).map(function (k) { return byId[k]; });
   Object.keys(s.mine || {}).forEach(function (id) { all.push(s.mine[id]); });
   all = all.filter(function (c) { return c && !del[c.id]; });
-  const wordIds = {}, hasPic = {}, words = wordsList_();
-  words.forEach(function (w) { wordIds[w.id] = 1; if (w.img) hasPic[w.id] = 1; });
+  const wordIds = {}, hasPic = {}, hasGoro = {}, words = wordsList_();
+  words.forEach(function (w) { wordIds[w.id] = 1; if (w.img) hasPic[w.id] = 1; if (w.goro) hasGoro[w.id] = 1; });
   const byDate = {};
   for (var i = 0; i < 7; i++) {
     const d = Utilities.formatDate(new Date(now.getTime() + i * DAY), TZ, 'yyyy-MM-dd');
@@ -249,7 +262,8 @@ function summary_(s) {
     .map(function (id) { return { id: id, lapses: lapses[id] }; });
   const flags = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && !wordIds[id] && !del[id]; }).slice(0, 20);
   const wordsPic = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && wordIds[id] && !hasPic[id] && !del[id]; }).slice(0, 10);   // 絵がまだ無い語だけ
+  const wordsGoro = Object.keys(s.goro || {}).filter(function (id) { return s.goro[id].on && wordIds[id] && !hasGoro[id] && !del[id]; }).slice(0, 10);   // ゴロがまだ無い語だけ
   return { by_date: byDate, updated: s.updated, learned: Object.keys(cards).filter(function (id) { return !wordIds[id]; }).length,
-           words: Object.keys(cards).filter(function (id) { return wordIds[id]; }).length, weak: weak, flags: flags, words_pic: wordsPic,
+           words: Object.keys(cards).filter(function (id) { return wordIds[id]; }).length, weak: weak, flags: flags, words_pic: wordsPic, words_goro: wordsGoro,
            days: Object.keys(days).sort().slice(-14) };
 }

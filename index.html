@@ -51,7 +51,7 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
 .pic img { display: block; width: 100%; height: auto; border: 1px solid var(--ink); background: var(--card); }
 .pic .credit { font-size: 10px; letter-spacing: .04em; color: var(--mute); margin-top: 4px; text-align: right; }
 .note { font-size: 15px; line-height: 1.9; margin-top: 14px; }
-.fix { margin-top: 16px; display: flex; justify-content: flex-end; }
+.fix { margin-top: 16px; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; padding: 12px 20px; border: 1px solid var(--ink); border-radius: 2px; background: var(--card); color: var(--ink);
   font-family: inherit; font-weight: 800; font-size: 16px; letter-spacing: .14em; cursor: pointer; touch-action: manipulation; transition: transform .1s; min-height: 56px; }
@@ -169,6 +169,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .stat.ok .ja { color: var(--card); opacity: .8; }
 .stats.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 0; }
 .stats.grid .stat .n { font-size: 34px; }
+.stats.grid .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 /* ③GASとつなぐ */
 .sync { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-family: 'Cormorant Garamond', serif; font-size: 15px; font-style: italic; }
@@ -203,6 +204,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .btn .bsub { display: block; font-size: 12px; letter-spacing: .12em; font-weight: 700; margin-top: 4px; opacity: .85; }
 .btn:has(.bsub) { flex-direction: column; }
 .btn .bmain { white-space: nowrap; letter-spacing: .06em; }
+.wgoro { font-family: 'Shippori Mincho', serif; font-size: 16px; line-height: 1.6; margin-top: 10px; padding: 8px 12px; border-left: 2px solid var(--blue); }   /* ゴロ（2026-12-09 本人「最終手段はゴロで覚える」→P1 訳語のすぐ下） */
+.wgoro .glbl { display: block; font-family: 'Cormorant Garamond', serif; font-size: 12px; letter-spacing: .2em; color: var(--mute); }
 .wex { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 20px; line-height: 1.5; margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--ink); }
 .item-q.w { font-family: 'Cormorant Garamond', serif; font-size: 22px; }
 .stat.wide { grid-column: span 2; }
@@ -260,6 +263,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   const MAX_PER_DAY = 20;      // 1日に出す上限（残りは明日。借金として見せない）
   const MAX_RETRY = 3;         // 忘れたカードを同じ回で出し直す回数
   const LEECH = 4;             // これだけ忘れたら「直してほしい」に自動で印（英単語は「絵が欲しい」＝毎週の自動で絵を作る）
+  const GORO_AFTER = 2;          // 絵が付いたあと、さらにこれだけ忘れたら「ゴロが欲しい」に自動で印（2026-12-09 本人「最終手段はゴロで覚える」→G1）
   const MAX_WORDS_PER_DAY = 10; // 英単語の1日の上限（教養の20枚とは別枠・本人選択 D1・N10）
   const SPREAD_FROM = 2;        // これだけ答えたカード（＝3回目以降）は、同じ回から1日に1枚だけ出す（2026-11-30 本人「１日１枚ただし、３回目以降」）
   // ③GASとつなぐ：GAS_URL が空のあいだは見本モード（見本のカード・端末の中だけ）
@@ -288,6 +292,17 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   function isFlag(id) { return !!(S.flags[id] && S.flags[id].on); }
   function setFlag(id, on) { S.flags[id] = { on: !!on, t: Date.now() }; }
+  // ゴロが欲しい（2026-12-09 本人「最終手段はゴロで覚える」→G1 絵のあとも2回忘れたら自動・B1 I WANT A GORO・P1 答えの画面だけ）。
+  // goro＝{ id: {on, t} }（印と同じく時刻の新しい方で2台を合わせる）。毎朝の自動がゴロを書き、words の goro に入って届く
+  function isGoro(id) { return !!(S.goro && S.goro[id] && S.goro[id].on); }
+  function setGoro(id, on) { S.goro[id] = { on: !!on, t: Date.now() }; }
+  // 絵が付いた日（絵のファイル名 word_img_<id>_<YYYYMMDD>.jpg の日付）。日付が読めない絵は「いつから」が分からないので、全部の忘れた回数から絵までの4回を引く
+  function picSince(c) { const m = /_(\d{4})(\d{2})(\d{2})\.[a-z]+$/i.exec(c.img || ''); return m ? m[1] + '-' + m[2] + '-' + m[3] : ''; }
+  function goroDue(c) {
+    if (!isWord(c) || !c.img || c.goro || isGoro(c.id)) return false;
+    const ngs = S.log.filter(l => l.id === c.id && !l.ok && !l.retry && !l.p), since = picSince(c);
+    return (since ? ngs.filter(l => ymd(new Date(l.t)) >= since).length : ngs.length - LEECH) >= GORO_AFTER;
+  }
   // 覚えない（2026-12-07 本人「「覚えない」ボタン作って」→外して一覧で戻せる）。Ankiの「保留（Suspend）」と同じ：出題から外すだけで、覚え具合の記録は消さない。
   // skip＝{ id: {on, t} }（印と同じく時刻の新しい方で2台を合わせる）。CARDS の NOT LEARNING から戻せる
   function isSkip(id) { return !!(S.skip && S.skip[id] && S.skip[id].on); }
@@ -304,11 +319,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function load() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    if (!s || !s.cards) s = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, day: null, undo: null, sim: 0 };
+    if (!s || !s.cards) s = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {}, day: null, undo: null, sim: 0 };
     // 古い形（1〜2段目の見本）を直す：flags は {on,t}、mine は id→カード
     Object.keys(s.flags || {}).forEach(id => { if (s.flags[id] === true) s.flags[id] = { on: true, t: 0 }; });
     if (Array.isArray(s.mine)) { const m = {}; s.mine.forEach(c => { m[c.id] = Object.assign({ t: 0 }, c); }); s.mine = m; }
-    s.mine = s.mine || {}; s.minedel = s.minedel || {}; s.flags = s.flags || {}; s.skip = s.skip || {};
+    s.mine = s.mine || {}; s.minedel = s.minedel || {}; s.flags = s.flags || {}; s.skip = s.skip || {}; s.goro = s.goro || {};
     return s;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -424,7 +439,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     return null;
   }
   function practiceAnswer(card, ok) {
-    S.undo = { id: card.id, prev: S.cards[card.id] || null, day: JSON.parse(JSON.stringify(S.day)), logLen: S.log.length, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null };
+    S.undo = { id: card.id, prev: S.cards[card.id] || null, day: JSON.parse(JSON.stringify(S.day)), logLen: S.log.length, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null, goro: S.goro[card.id] ? Object.assign({}, S.goro[card.id]) : null };
     S.log.push({ id: card.id, t: now().toISOString(), ok: ok ? 1 : 0, retry: 1, p: 1 });
     save(); queuePush();
   }
@@ -465,7 +480,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function gotItTag(cur) { const d = gotItDays(cur); return d ? '<span class="ivl">' + daysJa(d) + '</span>' : ''; }
   function answer(card, ok, retry, hard, ex) {
     const n = now();
-    S.undo = { id: card.id, prev: S.cards[card.id] || null, day: JSON.parse(JSON.stringify(S.day)), logLen: S.log.length, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null };
+    S.undo = { id: card.id, prev: S.cards[card.id] || null, day: JSON.parse(JSON.stringify(S.day)), logLen: S.log.length, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null, goro: S.goro[card.id] ? Object.assign({}, S.goro[card.id]) : null };
     if (!retry) {
       const before = S.cards[card.id] ? revive(S.cards[card.id]) : F.createEmptyCard(n);
       const pre = ok && !hard && preview && preview.id === card.id && preview.reps === (S.cards[card.id] ? (S.cards[card.id].reps || 0) : -1) && preview.day === today() ? preview.res : null;
@@ -479,6 +494,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       S.log.push(lg);
       if (ok) S.day.ok++; else { S.day.ng++; S.day.again.push(card.id); S.day.retry[card.id] = 0; }
       if (!ok && !isFlag(card.id) && S.log.filter(l => l.id === card.id && !l.ok && !l.retry).length >= LEECH) setFlag(card.id, true);
+      if (!ok && goroDue(card)) setGoro(card.id, true);   // 絵でも覚えられない語＝最終手段のゴロ（G1）
     } else {
       S.log.push(Object.assign({ id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, retry: 1 }, ex ? { x: 1 } : {}));
       const ai = S.day.again.indexOf(card.id); if (ai >= 0) S.day.again.splice(ai, 1);
@@ -492,6 +508,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (u.prev) S.cards[u.id] = u.prev; else delete S.cards[u.id];
     S.day = u.day; S.log.length = u.logLen;
     if (u.flag) S.flags[u.id] = u.flag; else delete S.flags[u.id];
+    if ('goro' in u) { if (u.goro) S.goro[u.id] = u.goro; else delete S.goro[u.id]; }
     S.undo = null; save(); queuePush();
   }
 
@@ -511,24 +528,25 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (sync.err) return 'Not saved yet (' + sync.err + ').';
     return sync.at ? 'Saved to Google · ' + en(ymd(sync.at)) + ' ' + String(sync.at.getHours()).padStart(2, '0') + ':' + String(sync.at.getMinutes()).padStart(2, '0') : 'Not saved yet.';
   }
-  function share() { return { cards: S.cards, log: S.log, flags: S.flags, mine: S.mine, minedel: S.minedel, skip: S.skip }; }
+  function share() { return { cards: S.cards, log: S.log, flags: S.flags, mine: S.mine, minedel: S.minedel, skip: S.skip, goro: S.goro }; }
   // 記録を合わせる（GASの mergeState_ と同じ決まり）
   function mergeState(a, b) {
     a = a || {}; b = b || {};
-    const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {} };
+    const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {} };
     [a.cards || {}, b.cards || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id], y = out.cards[id]; if (!y || String(x.last_review || '') > String(y.last_review || '')) out.cards[id] = x; }));
     const seen = {};
     (a.log || []).concat(b.log || []).forEach(l => { const k = l.id + '|' + l.t + '|' + (l.retry ? 1 : 0); if (!seen[k]) { seen[k] = 1; out.log.push(l); } });
     out.log.sort((x, y) => (x.t < y.t ? -1 : x.t > y.t ? 1 : 0));
     [a.flags || {}, b.flags || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id]; if (!out.flags[id] || x.t > out.flags[id].t) out.flags[id] = x; }));
     [a.skip || {}, b.skip || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id]; if (!out.skip[id] || x.t > out.skip[id].t) out.skip[id] = x; }));
+    [a.goro || {}, b.goro || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id]; if (!out.goro[id] || x.t > out.goro[id].t) out.goro[id] = x; }));
     [a.minedel || {}, b.minedel || {}].forEach(m => Object.keys(m).forEach(id => { out.minedel[id] = Math.max(out.minedel[id] || 0, m[id]); }));
     [a.mine || {}, b.mine || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id]; if (!out.minedel[id] && (!out.mine[id] || (x.t || 0) > (out.mine[id].t || 0))) out.mine[id] = x; }));
     Object.keys(out.minedel).forEach(id => { delete out.cards[id]; delete out.flags[id]; delete out.skip[id]; });
     return out;
   }
   function adopt(m) {   // 合わせた結果を手元に入れる（今日の進み具合・戻すは手元だけのもの）
-    S.cards = m.cards; S.log = m.log; S.flags = m.flags; S.mine = m.mine; S.minedel = m.minedel; S.skip = m.skip || {}; save();
+    S.cards = m.cards; S.log = m.log; S.flags = m.flags; S.mine = m.mine; S.minedel = m.minedel; S.skip = m.skip || {}; S.goro = m.goro || {}; save();
   }
   function queuePush() { if (SAMPLE) return; clearTimeout(pushTimer); pushTimer = setTimeout(push, 2500); }
   function push() {
@@ -666,11 +684,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const open = openId === c.id;
     return '<div class="item' + (open ? ' open' : '') + '">' +
       '<button class="item-head" data-act="open" data-id="' + esc(c.id) + '">' +
-        '<span class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (isFlag(c.id) && !c.img ? '<span class="again">PICTURE</span>' : '') + '</span>' +
+        '<span class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (isFlag(c.id) && !c.img ? '<span class="again">PICTURE</span>' : '') + (isGoro(c.id) && !c.goro ? '<span class="again">GORO</span>' : '') + '</span>' +
         '<span class="item-q w">' + esc(c.word) + '</span>' +
         '<span class="item-st">' + esc(statusOf(c)) + '</span></button>' +
       (open ? '<div class="item-body">' + wordBack(c) +
-        '<div class="item-acts">' + flagBtn(c, 'data-id="' + esc(c.id) + '"') + skipBtn(c) + '</div></div>' : '') +
+        '<div class="item-acts">' + flagBtn(c, 'data-id="' + esc(c.id) + '"') + goroBtn(c, 'data-id="' + esc(c.id) + '"') + skipBtn(c) + '</div></div>' : '') +
       '</div>';
   }
   function skipBtn(c) {   // CARDS で開いたカードの「覚えない」／「戻す」
@@ -798,7 +816,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const okRate = weekLog.length ? Math.round(100 * weekLog.filter(l => l.ok).length / weekLog.length) + '%' : '—';
     const wordIds = {}; WORDS.forEach(w => { wordIds[w.id] = 1; });
     const learned = Object.keys(S.cards).filter(id => !wordIds[id]).length, nWords = Object.keys(S.cards).filter(id => wordIds[id]).length;
-    const fix = allCards().filter(c => isFlag(c.id) && !isWord(c)).length, pics = WORDS.filter(c => isFlag(c.id) && !c.img).length;
+    const fix = allCards().filter(c => isFlag(c.id) && !isWord(c)).length, pics = WORDS.filter(c => isFlag(c.id) && !c.img).length, goros = WORDS.filter(c => isGoro(c.id) && !c.goro).length;
     const ja = s => '<span class="ja">' + s + '</span>';
     let h = header(null) + '<div class="card"><div class="ans-label first">THIS WEEK</div>' +
       '<div class="week">' + thisWeek.map(d => cell(d, true)).join('') + '</div>' +
@@ -810,7 +828,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="stat"><div class="n">' + okRate + '</div><div class="l">FIRST-TRY RECALL' + ja('1回目で思い出せた割合（今週）') + '</div></div>' +
       '<div class="stat"><div class="n">' + fix + '</div><div class="l">MARKED TO FIX' + ja('直す印をつけたカード') + '</div></div>' +
       (WORDS.length ? '<div class="stat"><div class="n">' + nWords + '</div><div class="l">WORDS' + ja('覚え始めた英単語') + '</div></div>' +
-        '<div class="stat"><div class="n">' + pics + '</div><div class="l">PICTURES WANTED' + ja('絵が欲しい英単語') + '</div></div>' : '') + '</div>' +
+        '<div class="stat"><div class="n">' + pics + '</div><div class="l">PICTURES WANTED' + ja('絵が欲しい英単語') + '</div></div>' +
+        '<div class="stat"><div class="n">' + goros + '</div><div class="l">GOROS WANTED' + ja('ゴロが欲しい英単語') + '</div></div>' : '') + '</div>' +
       statsHtml() +
       (SAMPLE ? '' : '<div class="sync"><span>' + esc(syncText()) + '</span><button class="btn small" data-act="sync">SYNC NOW</button></div>') +
       '<div class="grow"></div>' + footer;
@@ -1043,9 +1062,14 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (c.img) return '';   // 絵が付いた語は印を出さない（毎週の絵づくりは済み）
     return '<button class="btn small' + (isFlag(c.id) ? ' on' : '') + '" data-act="flag" ' + (attr || '') + '>' + (isFlag(c.id) ? 'PICTURE WANTED' : 'I WANT A PICTURE') + '</button>';
   }
+  function goroBtn(c, attr) {
+    if (c.goro) return '';   // ゴロが付いた語は出さない
+    return '<button class="btn small' + (isGoro(c.id) ? ' on' : '') + '" data-act="goro" ' + (attr || '') + '>' + (isGoro(c.id) ? 'GORO WANTED' : 'I WANT A GORO') + '</button>';
+  }
   function wordBack(c) {
     return '<div class="ans-label">MEANING</div><div class="wmean">' + esc(c.meaning) + '</div>' +
       (c.ja ? '<div class="wja">' + esc(c.ja) + '</div>' : '') +
+      (c.goro ? '<div class="wgoro"><span class="glbl">GORO</span>' + esc(c.goro) + '</div>' : '') +
       picHtml(c.img, c.credit, c.imgUrl) +
       (c.example ? '<div class="wex">' + esc(c.example) + (c.exja ? '<span class="wexja">' + esc(c.exja) + '</span>' : '') + '</div>' : '') +
       '<div class="item-acts">' + sayBtn('w:' + c.id, 'WORD') + (c.meaning ? sayBtn('m:' + c.id, 'MEANING') : '') + (c.example ? sayBtn('e:' + c.id, 'EXAMPLE') : '') + '</div>';
@@ -1067,7 +1091,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
         // 一番下の大きなボタン＝例文がまだなら SHOW EXAMPLE、出したら（例文の無い語も）SHOW ANSWER（2026-12-02 本人 L1）
         '<div class="grow"></div><div class="actions">' + (c.example && !hinted ? '<button class="btn show" data-act="hint">SHOW EXAMPLE</button>' : '<button class="btn show" data-act="show">SHOW ANSWER</button>') + undoLink() + skipLink() + '</div>';
     } else {
-      h += wordBack(c) + '<div class="fix">' + flagBtn(c) + '</div></div>' +
+      h += wordBack(c) + '<div class="fix">' + flagBtn(c) + goroBtn(c) + '</div></div>' +
         '<div class="grow"></div><div class="actions">' +
         // 例文を見たあと（2026-12-04 本人 E1＝例文で分かったら忘れた扱い → 2026-12-08 本人「答えが分かっていても例題を聞いて確かめたい時がある。この時はforgotにしないで」→ K1）。
         // 左＝DIDN'T KNOW（例文で分かった・例文でも分からなかった＝FORGOTと同じ。2026-12-08 本人「例文見てもわからない時はneed itはそぐわない」→N2）／右＝KNEW IT（もともと分かっていた＝GOT ITと同じ）。触る場所の左右も同じ
@@ -1197,6 +1221,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       if (act === 'open') { openId = openId === id ? null : id; document.getElementById('list').innerHTML = listHtml(); return; }
       if (act === 'filter') { filter = b.dataset.f; openId = null; }
       else if (act === 'flag') { setFlag(id, !isFlag(id)); save(); queuePush(); document.getElementById('list').innerHTML = listHtml(); return; }
+      else if (act === 'goro') { setGoro(id, !isGoro(id)); save(); queuePush(); document.getElementById('list').innerHTML = listHtml(); return; }
       else if (act === 'skip') { setSkip(id, !isSkip(id)); save(); queuePush(); if (filter === 'skip') openId = null; }
       else if (act === 'del') { if (!confirm('Delete this card?')) return; delete S.mine[id]; S.minedel[id] = Date.now(); delete S.cards[id]; delete S.flags[id]; save(); queuePush(); openId = null; }
       else if (act === 'read') { view = { ep: +b.dataset.ep }; }
@@ -1242,6 +1267,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       feedback(cur.card, ok, ex, ok && st ? st.scheduled_days : null);
     }
     else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
+    else if (act === 'goro' && cur) { setGoro(cur.card.id, !isGoro(cur.card.id)); save(); queuePush(); }
     else if (act === 'skip' && cur) {
       const id = cur.card.id;
       S.undo = { skip: 1, id: id, was: S.skip[id] ? Object.assign({}, S.skip[id]) : null, before: S.undo };
