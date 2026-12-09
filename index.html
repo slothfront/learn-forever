@@ -195,6 +195,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .toast.ng { background: var(--card); color: var(--ink); }
 .toast b { font-family: 'Cormorant Garamond', serif; font-size: 17px; letter-spacing: .1em; white-space: nowrap; }
 .toast .tl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast .tcol { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }   /* 「明日に回しました」は長いので単語名を次の行に（2026-12-09 本人「単語名見えないから改行」） */
 .toast u { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 16px; }
 .voices { display: flex; justify-content: flex-end; gap: 8px; margin: -4px 0 10px; }
 .vbtn { font: inherit; font-size: 11px; font-weight: 700; letter-spacing: .1em; padding: 6px 10px; min-height: 32px; background: none; border: 1px solid var(--mute); color: var(--mute); cursor: pointer; }
@@ -1175,7 +1176,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const label = isWord(card) ? card.word : (card.q || '');
     toastFor = card.id;
     toastEl.className = 'toast ' + (ok ? 'ok' : 'ng');
-    toastEl.innerHTML = '<b>' + (ok ? '&#10003; GOT IT' + (days ? ' · ' + daysJa(days) : '') : ex ? '&#10005; EXAMPLE USED' : '&#10005; FORGOT') + (moved ? ' · ' + daysJa(moved) + 'に回しました' : '') + '</b><span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span><u>Undo</u>';
+    const head = '<b>' + (ok ? '&#10003; GOT IT' + (days ? ' · ' + daysJa(days) : '') : ex ? '&#10005; EXAMPLE USED' : '&#10005; FORGOT') + (moved ? ' · ' + daysJa(moved) + 'に回しました' : '') + '</b>',
+      tl = '<span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span>';
+    toastEl.innerHTML = (moved ? '<span class="tcol">' + head + tl + '</span>' : head + tl) + '<u>Undo</u>';
     toastEl.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 1500);
   }
