@@ -261,7 +261,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 (function () {
   const KEY = 'recall.v1';
   const MAX_PER_DAY = 20;      // 1日に出す上限（残りは明日。借金として見せない）
-  const MAX_RETRY = 3;         // 忘れたカードを同じ回で出し直す回数
+  const MAX_RETRY = 5;         // 忘れたカードを同じ回で出し直す回数（AGAINで出る回数の上限。2026-12-09 本人「Forgot押しても今日のカード終わっちゃった」→A3＝3回から5回に）
   const LEECH = 4;             // これだけ忘れたら「直してほしい」に自動で印（英単語は「絵が欲しい」＝毎週の自動で絵を作る）
   const GORO_AFTER = 2;          // 絵が付いたあと、さらにこれだけ忘れたら「ゴロが欲しい」に自動で印（2026-12-09 本人「最終手段はゴロで覚える」→G1）
   const MAX_WORDS_PER_DAY = 10; // 英単語の1日の上限（教養の20枚とは別枠・本人選択 D1・N10）
