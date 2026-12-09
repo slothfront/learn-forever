@@ -468,7 +468,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // 押したらその計算をそのまま使う＝表示と実際がずれない（FSRSのゆらぎは計算した時刻で決まるため）。出し直し（AGAIN）・練習は間隔が変わらないので出さない
   let preview = null;
   function gotItDays(cur) {
-    if (!cur || cur.retry || cur.practice) return null;
+    if (!cur || cur.practice) return null;
+    // 出し直し（AGAIN）は、最初に忘れたときに決まった次の日を出す（2026-12-09 本人「何でgot itに次の予定でない？」→「明日と出して」）。押しても変わらない
+    if (cur.retry) { const x = S.cards[cur.card.id]; if (!x) return null; const d = dayDiff(ymd(new Date(x.due)), today()); return d > 0 ? d : null; }
     const c = cur.card, reps = S.cards[c.id] ? (S.cards[c.id].reps || 0) : -1;
     if (!preview || preview.id !== c.id || preview.reps !== reps || preview.day !== today()) {
       const n = now(), before = S.cards[c.id] ? revive(S.cards[c.id]) : F.createEmptyCard(n);
@@ -1264,7 +1266,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       else answer(cur.card, ok, cur.retry, false, ex);
       shown = false; hint = ''; spoken = ''; window.scrollTo(0, 0);
       const st = !cur.retry && !cur.practice && S.cards[cur.card.id];
-      feedback(cur.card, ok, ex, ok && st ? st.scheduled_days : null);
+      feedback(cur.card, ok, ex, ok ? (st ? st.scheduled_days : cur.retry && !cur.practice ? gotItDays(cur) : null) : null);
     }
     else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
     else if (act === 'goro' && cur) { setGoro(cur.card.id, !isGoro(cur.card.id)); save(); queuePush(); }
