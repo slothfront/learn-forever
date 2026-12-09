@@ -1169,12 +1169,13 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // F2＝振動：GOT IT＝短く1回／FORGOT＝短く2回（Androidのブラウザ。マナーモードでは震えないことがある）
   const toastEl = document.getElementById('toast');
   let toastTimer = null, toastFor = '';
-  function feedback(card, ok, ex, days) {
+  // moved＝出し直しの上限（MAX_RETRY）で今日はもう出さない日数（2026-12-09 本人「明日に回しましたも欲しい」）。前は黙って外れていた
+  function feedback(card, ok, ex, days, moved) {
     try { if (navigator.vibrate) navigator.vibrate(ok ? 35 : [35, 90, 35]); } catch (e) {}
     const label = isWord(card) ? card.word : (card.q || '');
     toastFor = card.id;
     toastEl.className = 'toast ' + (ok ? 'ok' : 'ng');
-    toastEl.innerHTML = '<b>' + (ok ? '&#10003; GOT IT' + (days ? ' · ' + daysJa(days) : '') : ex ? '&#10005; EXAMPLE USED' : '&#10005; FORGOT') + '</b><span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span><u>Undo</u>';
+    toastEl.innerHTML = '<b>' + (ok ? '&#10003; GOT IT' + (days ? ' · ' + daysJa(days) : '') : ex ? '&#10005; EXAMPLE USED' : '&#10005; FORGOT') + (moved ? ' · ' + daysJa(moved) + 'に回しました' : '') + '</b><span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span><u>Undo</u>';
     toastEl.hidden = false;
     clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 1500);
   }
@@ -1266,7 +1267,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       else answer(cur.card, ok, cur.retry, false, ex);
       shown = false; hint = ''; spoken = ''; window.scrollTo(0, 0);
       const st = !cur.retry && !cur.practice && S.cards[cur.card.id];
-      feedback(cur.card, ok, ex, ok ? (st ? st.scheduled_days : cur.retry && !cur.practice ? gotItDays(cur) : null) : null);
+      const moved = !ok && cur.retry && !cur.practice && S.day.again.indexOf(cur.card.id) < 0 ? gotItDays(cur) : null;   // 上限まで出し直した＝次の日へ
+      feedback(cur.card, ok, ex, ok ? (st ? st.scheduled_days : cur.retry && !cur.practice ? gotItDays(cur) : null) : null, moved);
     }
     else if (act === 'flag' && cur) { setFlag(cur.card.id, !isFlag(cur.card.id)); save(); queuePush(); }
     else if (act === 'goro' && cur) { setGoro(cur.card.id, !isGoro(cur.card.id)); save(); queuePush(); }
