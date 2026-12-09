@@ -107,6 +107,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .filter { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 14px; letter-spacing: .16em; background: none; border: none; border-bottom: 2px solid transparent; padding: 10px 6px; min-height: 44px; color: var(--ink); cursor: pointer; font-variant-numeric: lining-nums; }
 .filter.on { color: var(--blue); border-bottom-color: var(--blue); }
 .filters .add { margin-left: auto; }
+.sorts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 3px; margin: -8px 0 12px; }   /* 並べ替え（2026-12-09 本人「card並べ替え機能つけて」→S1 検索欄の下に1行） */
+.sorts .sl { font-family: 'Cormorant Garamond', serif; font-size: 12px; letter-spacing: .1em; color: var(--mute); margin-right: 2px; }
+.sorts .filter { font-size: 12px; letter-spacing: .04em; padding: 8px 3px; min-height: 40px; }
+.sorts .ja { flex-basis: 100%; margin: 0; font-size: 11px; color: var(--mute); }
 .filters.kinds { margin: -4px 0 12px; } .go { margin-top: 20px; }
 .empty { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 18px; padding: 24px 4px; color: var(--mute); }
 .item { border: 1px solid var(--ink); background: var(--card); margin-bottom: 10px; }
@@ -619,6 +623,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   let hint = '';                // 例文を見たカード（id＋出し直しなら r）。英単語の表で SHOW EXAMPLE を押したとき
   let view = null;              // CARDSの中の画面：null＝一覧／{ep:n}＝回を読む／{add:true}＝カードを足す
   let query = '', filter = 'all', openId = null;
+  // 並べ替え（2026-12-09 本人「card並べ替え機能つけて」→忘れた回数・次に出る日・覚えている見込み・新しい／古い順、S1）。選んだ並べ方は端末に覚えておく
+  const SORT_STORE = 'recall.sort';
+  const SORTS = [['std', 'STANDARD', '標準（教養は放送の新しい順・英単語はABC順）'], ['forgot', 'FORGOT', '忘れた回数が多い順'], ['next', 'NEXT', '次に出る日が近い順（まだのカードは最後）'],
+    ['weak', 'WEAK', '覚えている見込みが低い順（まだのカードは最後）'], ['new', 'NEWEST', '追加・放送の新しい順'], ['old', 'OLDEST', '追加・放送の古い順']];
+  let sortBy = (function () { try { const v = localStorage.getItem(SORT_STORE); return SORTS.some(x => x[0] === v) ? v : 'std'; } catch (e) { return 'std'; } })();
   const esc = s => String(s).replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
 
   function header(left) {
@@ -644,19 +653,51 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (isSkip(c.id)) return 'NOT LEARNING';
     const s = S.cards[c.id];
     if (!s) return c.date < today() ? 'NEW' : 'FROM TOMORROW';
-    const lapses = s.lapses ? ' · FORGOT ×' + s.lapses : '';
-    return 'NEXT ' + en(ymd(new Date(s.due))) + lapses;
+    const nf = forgotCount(c), lapses = nf ? ' · FORGOT ×' + nf : '';
+    return 'NEXT ' + en(ymd(new Date(s.due))) + lapses + (sortBy === 'weak' ? ' · RECALL ' + Math.round(100 * recallOf(c)) + '%' : '');
+  }
+  // 忘れた回数＝FSRSの lapses と、記録の「最初の答えで忘れた」回数の多い方（覚え始めで忘れた分は lapses に入らないため）
+  let ngCache = null;
+  function ngCounts() {
+    if (ngCache && ngCache.n === S.log.length) return ngCache.m;
+    const m = {}; S.log.forEach(l => { if (!l.ok && !l.retry && !l.p) m[l.id] = (m[l.id] || 0) + 1; });
+    ngCache = { n: S.log.length, m: m }; return m;
+  }
+  function forgotCount(c) { const s = S.cards[c.id]; return Math.max(s && s.lapses || 0, ngCounts()[c.id] || 0); }
+  function recallOf(c) { const s = S.cards[c.id]; return s ? scheduler.get_retrievability(revive(s), now(), false) : 1; }
+  function sortCards(list) {
+    const std = (a, b) => isWord(a) ? (a.word < b.word ? -1 : 1) : (b.date > a.date ? 1 : b.date < a.date ? -1 : 0) || a.ep - b.ep || (a.id < b.id ? -1 : 1);
+    if (sortBy === 'std') return list.sort(std);
+    const idx = {}; WORDS.forEach((w, i) => { idx[w.id] = i; });
+    const key = {};
+    list.forEach(c => {
+      const s = S.cards[c.id];
+      key[c.id] = sortBy === 'forgot' ? -forgotCount(c)
+        : sortBy === 'next' ? (s ? new Date(s.due).getTime() : Infinity)
+        : sortBy === 'weak' ? (s ? recallOf(c) : Infinity)
+        : 0;
+    });
+    const age = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (isWord(a) && isWord(b) ? idx[a.id] - idx[b.id] : (a.t || 0) - (b.t || 0) || (a.ep || 0) - (b.ep || 0) || (a.id < b.id ? -1 : 1));
+    if (sortBy === 'new') return list.sort((a, b) => age(b, a));
+    if (sortBy === 'old') return list.sort(age);
+    return list.sort((a, b) => (key[a.id] < key[b.id] ? -1 : key[a.id] > key[b.id] ? 1 : 0) || std(a, b));
+  }
+  function sortBar() {
+    const cur = SORTS.find(x => x[0] === sortBy);
+    return '<div class="sorts"><span class="sl">SORT</span>' + SORTS.map(x => '<button class="filter' + (sortBy === x[0] ? ' on' : '') + '" data-act="sort" data-s="' + x[0] + '">' + x[1] + '</button>').join('') +
+      '<span class="ja">' + cur[2] + '</span></div>';
   }
   function cardList() {
     const q = query.trim().toLowerCase();
-    return allCards().filter(released).filter(c => {
+    const list = allCards().filter(released).filter(c => {
       if (filter === 'skip') return isSkip(c.id) && (!q || [c.q, c.a, c.en, c.note, c.word, c.meaning, c.ja].join(' ').toLowerCase().indexOf(q) >= 0);
       if (filter === 'fix') return isFlag(c.id) && !isWord(c) && (!q || [c.q, c.a, c.en, c.note].join(' ').toLowerCase().indexOf(q) >= 0);
       if (filter === 'mine' && c.field !== 'MINE') return false;
       if ((filter === 'words') !== isWord(c)) return false;   // 英単語は WORDS にだけ出す（3,600語まで増えるので ALL に混ぜない）
       if (!q) return true;
       return [c.q, c.a, c.en, c.note, c.title, c.word, c.meaning, c.example, c.ja, c.exja].join(' ').toLowerCase().indexOf(q) >= 0;
-    }).sort((a, b) => isWord(a) ? (a.word < b.word ? -1 : 1) : (b.date > a.date ? 1 : b.date < a.date ? -1 : 0) || a.ep - b.ep || (a.id < b.id ? -1 : 1));
+    });
+    return sortCards(list);
   }
   function listHtml() {
     const list = cardList();
@@ -706,7 +747,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="search"><input id="q" type="search" placeholder="Search" value="' + esc(query) + '" autocomplete="off"></div>' +
       '<div class="filters">' + [['all', 'ALL'], ['fix', 'TO FIX' + (nFix ? ' ' + nFix : '')], ['mine', 'MINE' + (nMine ? ' ' + nMine : '')]].concat(WORDS.length ? [['words', 'WORDS ' + WORDS.length]] : []).concat(nSkip || filter === 'skip' ? [['skip', 'NOT LEARNING ' + nSkip]] : []).map(f =>
         '<button class="filter' + (filter === f[0] ? ' on' : '') + '" data-act="filter" data-f="' + f[0] + '">' + f[1] + '</button>').join('') +
-        '<button class="btn small add" data-act="add">+ ADD</button></div>' +
+        '<button class="btn small add" data-act="add">+ ADD</button></div>' + sortBar() +
       '<div id="list">' + listHtml() + '</div><div class="grow"></div>' + footer;
     const box = document.getElementById('q');
     box.addEventListener('input', function () { query = box.value; openId = null; document.getElementById('list').innerHTML = listHtml(); });
@@ -1226,6 +1267,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       const id = b.dataset.id;
       if (act === 'open') { openId = openId === id ? null : id; document.getElementById('list').innerHTML = listHtml(); return; }
       if (act === 'filter') { filter = b.dataset.f; openId = null; }
+      else if (act === 'sort') { sortBy = b.dataset.s; openId = null; try { localStorage.setItem(SORT_STORE, sortBy); } catch (er) {} }
       else if (act === 'flag') { setFlag(id, !isFlag(id)); save(); queuePush(); document.getElementById('list').innerHTML = listHtml(); return; }
       else if (act === 'goro') { setGoro(id, !isGoro(id)); save(); queuePush(); document.getElementById('list').innerHTML = listHtml(); return; }
       else if (act === 'skip') { setSkip(id, !isSkip(id)); save(); queuePush(); if (filter === 'skip') openId = null; }
