@@ -866,7 +866,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="week">' + thisWeek.map(d => cell(d, true)).join('') + '</div>' +
       '<div class="lead small">' + nDays + (nDays === 1 ? ' day' : ' days') + ' this week.</div>' +
       streakHtml(done, t) + pastWeeksHtml(done, week) +
-      '</div>' + timeCard(thisWeek, week, t) + '<div class="stats grid">' +
+      '</div>' + timeCard(thisWeek, week, t) + cardsCard(t) + '<div class="stats grid">' +
       '<div class="stat"><div class="n">' + learned + '</div><div class="l">CARDS LEARNED' + ja('覚え始めたカード') + '</div></div>' +
       '<div class="stat"><div class="n">' + weekLog.length + '</div><div class="l">REVIEWS THIS WEEK' + ja('今週の復習の回数') + '</div></div>' +
       '<div class="stat"><div class="n">' + okRate + '</div><div class="l">FIRST-TRY RECALL' + ja('1回目で思い出せた割合（今週）') + '</div></div>' +
@@ -1037,30 +1037,47 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // 取り組んだ時間＝直近14日（2026-12-07 本人「Time this week は直近の2週間にしようかな」。前は月〜日の今週＝月曜に0へ戻っていた）。
   // 棒は今日を右端に14日。合計（とKYOYO・WORDSの内訳）は直近7日、EARLIER はそのすぐ前から7日ずつ3つ（本人「ここは1週間ずつ」「直近のごうけいも…1週間」）
   function lastDays(n, endDs) { const [y, m, d] = endDs.split('-').map(Number); const out = []; for (let i = n - 1; i >= 0; i--) out.push(ymd(new Date(y, m - 1, d - i, 12))); return out; }
-  function timeCard(thisWeek, week, t) {
-    const st = studyTime(), sum = ds => ds.reduce((a, d) => { const o = st[d] || { k: 0, w: 0 }; a.k += o.k; a.w += o.w; return a; }, { k: 0, w: 0 });
-    const days = lastDays(14, t), wk = lastDays(7, t), tot = sum(wk), max = Math.max(60, ...days.map(d => st[d] ? st[d].k + st[d].w : 0));
+  // 時間の棒と枚数の棒は同じ形（2026-12-10 本人「取り組んだ時間と一日でめくったカードの枚数が見たい」）。
+  // per＝{ 'YYYY-MM-DD': { k, w } }・num＝棒の上の数・fmt＝合計の書き方・floor＝目盛りの最低（少ない日に棒が伸びすぎないように）
+  function barsCard(per, t, o) {
+    const sum = ds => ds.reduce((a, d) => { const x = per[d] || { k: 0, w: 0 }; a.k += x.k; a.w += x.w; return a; }, { k: 0, w: 0 });
+    const days = lastDays(14, t), wk = lastDays(7, t), tot = sum(wk), max = Math.max(o.floor, ...days.map(d => per[d] ? per[d].k + per[d].w : 0));
     const ja = s => '<span class="ja">' + s + '</span>';
     const wd = ds => { const [y, m, d] = ds.split('-').map(Number); return ['S', 'M', 'T', 'W', 'T', 'F', 'S'][new Date(y, m - 1, d).getDay()]; };
     const col = d => {
-      const o = st[d] || { k: 0, w: 0 }, all = o.k + o.w, H = 72;
-      const hk = all ? Math.max(o.k ? 2 : 0, Math.round(H * o.k / max)) : 0, hw = all ? Math.max(o.w ? 2 : 0, Math.round(H * o.w / max)) : 0;
+      const x = per[d] || { k: 0, w: 0 }, all = x.k + x.w, H = 72;
+      const hk = all ? Math.max(x.k ? 2 : 0, Math.round(H * x.k / max)) : 0, hw = all ? Math.max(x.w ? 2 : 0, Math.round(H * x.w / max)) : 0;
       return '<div class="tcol' + (d === t ? ' today' : '') + '">' +
-        '<div class="tnum">' + Math.round(all / 60) + '</div>' +
+        '<div class="tnum">' + o.num(all) + '</div>' +
         '<div class="tbar" style="height:' + H + 'px">' + (hw ? '<span class="tw" style="height:' + hw + 'px"></span>' : '') + (hk ? '<span class="tk" style="height:' + hk + 'px"></span>' : '') + '</div>' +
         '<div class="tday">' + wd(d) + '</div></div>';
     };
     const range = ds => { const f = x => { const [, m, d] = x.split('-').map(Number); return m + '/' + d; }; return f(ds[0]) + ' – ' + f(ds[ds.length - 1]); };
-    return '<div class="card"><div class="ans-label first">TIME, LAST 2 WEEKS' + ja('直近2週間の取り組んだ時間（分）・' + range(days)) + '</div>' +
+    return '<div class="card"><div class="ans-label first">' + o.title + ja(o.ja + '・' + range(days)) + '</div>' +
       '<div class="tbars two">' + days.map(col).join('') + '</div>' +
-      '<div class="tlegend"><span><i class="tk"></i>KYOYO ' + mins(tot.k) + '</span><span><i class="tw"></i>WORDS ' + mins(tot.w) + '</span></div>' +
+      '<div class="tlegend"><span><i class="tk"></i>KYOYO ' + o.fmt(tot.k) + '</span><span><i class="tw"></i>WORDS ' + o.fmt(tot.w) + '</span></div>' +
       // 合計と1日平均（2026-12-07 本人「この2つは合計と平均時間にして」）。平均＝7日で割る（やらなかった日も入れる）
-      '<div class="tsum"><div><b>' + mins(tot.k + tot.w) + '</b>TOTAL' + ja('直近1週間の合計・' + range(wk)) + '</div>' +
-        '<div><b>' + mins((tot.k + tot.w) / 7) + '</b>PER DAY' + ja('1日平均') + '</div></div>' +   // 2026-12-07 本人「直近のごうけいも2週間でなく1週間」
+      '<div class="tsum"><div><b>' + o.fmt(tot.k + tot.w) + '</b>TOTAL' + ja('直近1週間の合計・' + range(wk)) + '</div>' +
+        '<div><b>' + o.fmt((tot.k + tot.w) / 7) + '</b>PER DAY' + ja('1日平均') + '</div></div>' +   // 2026-12-07 本人「直近のごうけいも2週間でなく1週間」
       '<div class="ans-label">EARLIER' + ja('その前の1週間ずつの合計') + '</div>' +   // 2026-12-07 本人「ここは1週間ずつ」＝直近1週間のすぐ前から7日ずつ
       '<div class="trow t3 th"><span></span><span>TOTAL' + ja('合計') + '</span><span>PER DAY' + ja('1日平均') + '</span></div>' +
-      [1, 2, 3].map(i => { const ds = lastDays(7 * (i + 1), t).slice(0, 7), s2 = sum(ds); return '<div class="trow t3"><span>' + range(ds) + '</span><span>' + mins(s2.k + s2.w) + '</span><span>' + mins((s2.k + s2.w) / 7) + '</span></div>'; }).join('') +
-      '</div>';
+      [1, 2, 3].map(i => { const ds = lastDays(7 * (i + 1), t).slice(0, 7), s2 = sum(ds); return '<div class="trow t3"><span>' + range(ds) + '</span><span>' + o.fmt(s2.k + s2.w) + '</span><span>' + o.fmt((s2.k + s2.w) / 7) + '</span></div>'; }).join('') +
+      (o.foot || '') + '</div>';
+  }
+  function timeCard(thisWeek, week, t) {
+    return barsCard(studyTime(), t, { title: 'TIME, LAST 2 WEEKS', ja: '直近2週間の取り組んだ時間（分）', floor: 60, num: s => Math.round(s / 60), fmt: mins });
+  }
+  // めくった枚数＝答えた回数（AGAINの出し直し・MOREの練習も1枚と数える＝その日にめくった数そのもの）
+  function flipCount() {   // { 'YYYY-MM-DD': { k: 枚, w: 枚 } }
+    const wordIds = {}; WORDS.forEach(w => { wordIds[w.id] = 1; });
+    const out = {};
+    S.log.forEach(l => { const t = new Date(l.t); if (isNaN(t)) return; const o = out[ymd(t)] = out[ymd(t)] || { k: 0, w: 0 }; o[(wordIds[l.id] || /^w-/.test(l.id)) ? 'w' : 'k']++; });
+    return out;
+  }
+  function cardsCard(t) {
+    const n = v => { const r = Math.round(v * 10) / 10; return (r % 1 ? r.toFixed(1) : r) + (r === 1 ? ' card' : ' cards'); };
+    return barsCard(flipCount(), t, { title: 'CARDS, LAST 2 WEEKS', ja: '直近2週間の1日にめくった枚数', floor: 20, num: v => v, fmt: n,
+      foot: '<div class="ja inl sub" style="margin-top:8px">AGAINの出し直しとMOREの練習も1枚と数える</div>' });
   }
   // TODAYの切り替えの帯。教養と英単語の両方が残っているとき（か、絞っているとき）だけ出す
   function kindBar() {
