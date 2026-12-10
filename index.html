@@ -114,8 +114,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .filters.kinds { margin: -4px 0 12px; } .go { margin-top: 20px; }
 .empty { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 18px; padding: 24px 4px; color: var(--mute); }
 .item { border: 1px solid var(--ink); background: var(--card); margin-bottom: 10px; }
-.item-head { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; background: none; border: none; padding: 14px 16px; cursor: pointer; color: var(--ink); font-family: inherit; }
+.item-head { display: flex; flex-direction: row; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: none; padding: 14px 16px; cursor: pointer; color: var(--ink); font-family: inherit; }
 .item-head .tag { margin-bottom: 0; }
+.item-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.item-pic { flex: none; width: 72px; height: 72px; object-fit: cover; border: 1px solid var(--ink); background: var(--card); }   /* 作った絵を一覧の右に（2026-12-10） */
 .item-q { font-family: 'Shippori Mincho', serif; font-weight: 700; font-size: 16px; line-height: 1.6; }
 .item-st { font-family: 'Cormorant Garamond', serif; font-size: 13px; letter-spacing: .12em; color: var(--mute); font-variant-numeric: lining-nums; }
 .item.open .item-head { border-bottom: 1px solid var(--ink); }
@@ -639,9 +641,15 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   const footer = '<div class="team-footer"><div class="team-name">IT COMPOUNDS.</div><div class="team-sub">LEARN AS IF YOU WERE TO LIVE FOREVER</div></div>';
 
+  function picSrc(img, url) { return url || (window.IMG_DATA && window.IMG_DATA[img]) || IMG_BASE + esc(img); }
+  // CARDSの一覧で右に小さく出す絵（2026-12-10 本人「cards表示のときカードの右側に作成した絵出せる？」）。開いたときは下に大きく出るので消す
+  function thumbHtml(c, open) {
+    if (!c.img || open) return '';
+    return '<img class="item-pic" src="' + esc(picSrc(c.img, c.imgUrl)) + '" alt="" loading="lazy" onerror="this.remove()">';
+  }
   function picHtml(img, credit, url) {
     if (!img) return '';
-    const src = url || (window.IMG_DATA && window.IMG_DATA[img]) || IMG_BASE + esc(img);
+    const src = picSrc(img, url);
     return '<div class="pic"><img src="' + esc(src) + '" alt="" onerror="this.parentNode.style.display=\'none\'">' +
       (credit ? '<div class="credit">' + esc(credit) + '</div>' : '') + '</div>';
   }
@@ -708,10 +716,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       const open = openId === c.id;
       return '<div class="item' + (open ? ' open' : '') + '">' +
         '<button class="item-head" data-act="open" data-id="' + esc(c.id) + '">' +
-          '<span class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') +
+          '<span class="item-main"><span class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') +
           (isFlag(c.id) ? '<span class="again">TO FIX</span>' : '') + '</span>' +
           '<span class="item-q">' + esc(c.q) + '</span>' +
-          '<span class="item-st">' + esc(statusOf(c)) + '</span></button>' +
+          '<span class="item-st">' + esc(statusOf(c)) + '</span></span>' + thumbHtml(c, open) + '</button>' +
         (open ? '<div class="item-body"><div class="ans-label">ANSWER</div><div><span class="a">' + esc(c.a) + '</span></div>' +
           (c.en ? '<div class="en">' + esc(c.en) + '</div>' : '') + picHtml(c.img, c.credit, c.imgUrl) +
           (c.note ? '<div class="note">' + esc(c.note) + '</div>' : '') +
@@ -728,9 +736,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const open = openId === c.id;
     return '<div class="item' + (open ? ' open' : '') + '">' +
       '<button class="item-head" data-act="open" data-id="' + esc(c.id) + '">' +
-        '<span class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (isFlag(c.id) && !c.img ? '<span class="again">PICTURE</span>' : '') + (isGoro(c.id) && !c.goro ? '<span class="again">GORO</span>' : '') + '</span>' +
+        '<span class="item-main"><span class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (isFlag(c.id) && !c.img ? '<span class="again">PICTURE</span>' : '') + (isGoro(c.id) && !c.goro ? '<span class="again">GORO</span>' : '') + '</span>' +
         '<span class="item-q w">' + esc(c.word) + '</span>' +
-        '<span class="item-st">' + esc(statusOf(c)) + '</span></button>' +
+        '<span class="item-st">' + esc(statusOf(c)) + '</span></span>' + thumbHtml(c, open) + '</button>' +
       (open ? '<div class="item-body">' + wordBack(c) +
         '<div class="item-acts">' + flagBtn(c, 'data-id="' + esc(c.id) + '"') + goroBtn(c, 'data-id="' + esc(c.id) + '"') + skipBtn(c) + '</div></div>' : '') +
       '</div>';
