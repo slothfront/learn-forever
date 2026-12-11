@@ -5,7 +5,7 @@
  * - 絵（Drive の縮小版）は一度見たものを取っておく（多くて 80 枚・古いものから捨てる）。
  *   アプリが「今日のカードの絵」を先に知らせてくるので、つながっているうちに取っておける
  * - GAS への送受信（POST）・音声はさわらない（記録はアプリが端末に持ち、つながったら送る） */
-const VER = 'lf-v3';   // 本体・アイコンを変えたら上げる（端末に取っておいた古い分を入れ替えるため）
+const VER = 'lf-v4';   // 本体・アイコンを変えたら上げる（端末に取っておいた古い分を入れ替えるため）
 const SHELL = 'shell-' + VER, FONTS = 'fonts-v1', IMGS = 'imgs-v1';
 const SHELL_FILES = ['./', './index.html', './config.js', './ts-fsrs-5.4.2.umd.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];

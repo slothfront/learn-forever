@@ -1262,6 +1262,29 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (S.undo && S.undo.id === toastFor) { undo(); shown = false; hint = ''; render(); }
   });
 
+  // 左から右へスワイプで Undo（2026-12-11 本人「左から右にスワイプしたらundo」）。TODAYの画面だけ（カード・DONE・MORE）。
+  // 80px以上ほぼ横に右へ・0.8秒以内。画面の左端24pxから始めた指は端末の「戻る」の操作なので見ない（アプリが閉じるのとぶつけない）。
+  // 入力欄・音声の再生バーの上では動かない。取り消すものが無いときは何もしない。横に動かした指はタップ（答える）にならない
+  let sw = null;
+  addEventListener('touchstart', e => {
+    const t = e.touches[0];
+    sw = (tab === 'today' && e.touches.length === 1 && t.clientX > 24 && !(e.target.closest && e.target.closest('input,textarea,select,audio,[contenteditable]')))
+      ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+  }, { passive: true });
+  addEventListener('touchend', e => {
+    if (!sw) return;
+    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, quick = Date.now() - sw.t < 800;
+    sw = null;
+    if (!quick || dx < 80 || Math.abs(dy) > dx * 0.5 || !S.undo || tab !== 'today') return;
+    const id = S.undo.id, c = byId(id);
+    undo(); shown = false; hint = ''; spoken = ''; render(); window.scrollTo(0, 0);
+    try { if (navigator.vibrate) navigator.vibrate(20); } catch (er) {}
+    const label = c ? (isWord(c) ? c.word : (c.q || '')) : '';
+    toastFor = null; toastEl.className = 'toast ng';
+    toastEl.innerHTML = '<b>&#8630; UNDO</b><span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span>';
+    toastEl.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 1200);
+  }, { passive: true });
+
   // 触る場所で答える（2026-12-02 本人「画面下半分はどこ触ってもshow answer」「答えだした後は画面の右側をタッチでgot it、左側でforgot」）。
   // TODAYのカードの画面だけ。ボタン・リンク・入力欄はそれぞれの動きのまま。カードより上（見出し・タブ・帯）は何もしない。
   // 表＝画面の下半分で SHOW ANSWER／答え＝右半分で GOT IT・左半分で FORGOT（押しまちがいよけの0.35秒はボタンと同じ）
