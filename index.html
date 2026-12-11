@@ -268,7 +268,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 (function () {
   const KEY = 'recall.v1';
   const MAX_PER_DAY = 20;      // 1日に出す上限（残りは明日。借金として見せない）
-  const MAX_RETRY = 5;         // 忘れたカードを同じ回で出し直す回数（AGAINで出る回数の上限。2026-12-09 本人「Forgot押しても今日のカード終わっちゃった」→A3＝3回から5回に）
+  const MAX_RETRY = 5;         // 同じ日に忘れてよい回数。5回忘れたらその日はもう出さない（MOREの練習にも出さない）。2026-12-09 本人 A3＝3回→5回。
+                               // 2026-12-11 本人「5回間違えても何度でも出てきてる気がする」→前は最初の忘れ＋出し直し5回＝6回出ていたのと、MOREの練習で毎回いちばん先に出ていたのを直した
   const LEECH = 4;             // これだけ忘れたら「直してほしい」に自動で印（英単語は「絵が欲しい」＝毎週の自動で絵を作る）
   const GORO_AFTER = 2;          // 絵が付いたあと、さらにこれだけ忘れたら「ゴロが欲しい」に自動で印（2026-12-09 本人「最終手段はゴロで覚える」→G1）
   const MAX_WORDS_PER_DAY = Infinity; // 英単語は上限なし＝期日が来た語は全部その日に出す（2026-12-11 本人「英語はu3」。前は1日10語＝D1・N10。上限で明日に回った語が期日を過ぎた分として積もっていた）
@@ -427,9 +428,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function moreAgain() { const k = more.kind; return S.day.again.filter(id => { const c = byId(id); return c && !isSkip(id) && (k === 'all' || (k === 'w') === isWord(c)); }); }
   function moreSeen() { const o = {}; S.log.slice(more.start).forEach(l => { o[l.id] = 1; }); return o; }
   function practicePool(k) {
-    const n = now(), t = today(), seen = more ? moreSeen() : {}, answeredToday = {};
+    const n = now(), t = today(), seen = more ? moreSeen() : {}, answeredToday = {}, ng = ngTodayAll();
     S.log.forEach(l => { if (ymd(new Date(l.t)) === t) answeredToday[l.id] = 1; });
-    return liveCards().filter(c => S.cards[c.id] && (k === 'all' || (k === 'w') === isWord(c)) && !seen[c.id])
+    return liveCards().filter(c => S.cards[c.id] && (k === 'all' || (k === 'w') === isWord(c)) && !seen[c.id] && (ng[c.id] || 0) < MAX_RETRY)   // 今日5回忘れたカードは練習にも出さない
       .map(c => ({ c: c, r: scheduler.get_retrievability(revive(S.cards[c.id]), n, false), t: answeredToday[c.id] ? 1 : 0 }))
       .sort((a, b) => a.t - b.t || a.r - b.r).map(x => x.c);
   }
@@ -501,16 +502,19 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       if (ok && hard) lg.h = 1;
       if (ex) lg.x = 1;
       S.log.push(lg);
-      if (ok) S.day.ok++; else { S.day.ng++; S.day.again.push(card.id); S.day.retry[card.id] = 0; }
+      if (ok) S.day.ok++; else { S.day.ng++; S.day.retry[card.id] = 0; if (ngToday(card.id) < MAX_RETRY) S.day.again.push(card.id); }
       if (!ok && !isFlag(card.id) && S.log.filter(l => l.id === card.id && !l.ok && !l.retry).length >= LEECH) setFlag(card.id, true);
       if (!ok && goroDue(card)) setGoro(card.id, true);   // 絵でも覚えられない語＝最終手段のゴロ（G1）
     } else {
       S.log.push(Object.assign({ id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, retry: 1 }, ex ? { x: 1 } : {}));
       const ai = S.day.again.indexOf(card.id); if (ai >= 0) S.day.again.splice(ai, 1);
-      if (!ok) { S.day.retry[card.id] = (S.day.retry[card.id] || 0) + 1; if (S.day.retry[card.id] < MAX_RETRY) S.day.again.push(card.id); }
+      if (!ok) { S.day.retry[card.id] = (S.day.retry[card.id] || 0) + 1; if (ngToday(card.id) < MAX_RETRY) S.day.again.push(card.id); }
     }
     save(); queuePush();
   }
+  // 今日そのカードを忘れた回数（最初の答え・出し直し・MOREの練習を全部数える）
+  function ngTodayAll() { const t = today(), o = {}; S.log.forEach(l => { if (!l.ok && ymd(new Date(l.t)) === t) o[l.id] = (o[l.id] || 0) + 1; }); return o; }
+  function ngToday(id) { return ngTodayAll()[id] || 0; }
   function undo() {
     const u = S.undo; if (!u) return;
     if (u.skip) { if (u.was) S.skip[u.id] = u.was; else delete S.skip[u.id]; S.undo = u.before || null; save(); queuePush(); return; }
