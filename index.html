@@ -155,6 +155,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .trow.th { font-family: 'Cormorant Garamond', 'Shippori Mincho', serif; font-weight: 700; font-size: 12px; letter-spacing: .12em; border-bottom-color: var(--ink); } .trow.th .ja { margin-top: 0; }
 .tsum { display: flex; gap: 12px; margin-top: 12px; } .tsum > div { flex: 1; font-family: 'Cormorant Garamond', 'Shippori Mincho', serif; font-weight: 700; font-size: 12px; letter-spacing: .14em; }
 .tsum b { display: block; font-size: 24px; letter-spacing: 0; line-height: 1.2; }
+.tsum b.tsplit { font-size: 16px; letter-spacing: .04em; line-height: 1.5; }
 .week.mini { gap: 6px; margin: 4px 0; } .week.mini .day { aspect-ratio: auto; height: 14px; border-width: 1px; }
 .lead.small { font-size: 19px; margin-top: 12px; }
 .actions .row .btn:has(.ivl) { flex-direction: column; }
@@ -1074,7 +1075,17 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="ans-label">EARLIER' + ja('その前の1週間ずつの合計') + '</div>' +   // 2026-12-07 本人「ここは1週間ずつ」＝直近1週間のすぐ前から7日ずつ
       '<div class="trow t3 th"><span></span><span>TOTAL' + ja('合計') + '</span><span>PER DAY' + ja('1日平均') + '</span></div>' +
       [1, 2, 3].map(i => { const ds = lastDays(7 * (i + 1), t).slice(0, 7), s2 = sum(ds); return '<div class="trow t3"><span>' + range(ds) + '</span><span>' + o.fmt(s2.k + s2.w) + '</span><span>' + o.fmt((s2.k + s2.w) / 7) + '</span></div>'; }).join('') +
+      allTime(per, sum, ja, o) +
       (o.foot || '') + '</div>';
+  }
+  // 始めてから全部の合計（2026-12-11 本人「全部足した合計の取り組んだ時間どこかに表示される？」→「足して」）。始めた日＝記録のいちばん古い日
+  function allTime(per, sum, ja, o) {
+    const ds = Object.keys(per).sort();
+    if (!ds.length) return '';
+    const a = sum(ds), [y, m, d] = ds[0].split('-').map(Number);
+    return '<div class="ans-label">ALL TIME' + ja('始めてから全部の合計・' + y + '/' + m + '/' + d + 'から') + '</div>' +
+      '<div class="tsum"><div><b>' + o.fmt(a.k + a.w) + '</b>TOTAL' + ja('合計') + '</div>' +
+        '<div><b class="tsplit">KYOYO ' + o.fmt(a.k) + '<br>WORDS ' + o.fmt(a.w) + '</b>' + ja('内訳') + '</div></div>';
   }
   function timeCard(thisWeek, week, t) {
     return barsCard(studyTime(), t, { title: 'TIME, LAST 2 WEEKS', ja: '直近2週間の取り組んだ時間（分）', floor: 60, num: s => Math.round(s / 60), fmt: mins });
