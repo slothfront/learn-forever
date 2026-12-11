@@ -211,11 +211,11 @@ function push_(incoming) {
 // 定期実行が読むまとめ（④・2026-11-28）。朝のブリーフィング（news-check）が Drive の検索の抜粋だけで読めるよう小さく保つ（2,000字まで）。
 //  by_date＝今日から7日分の「その日に出る枚数」（新しいカード＋期日の来たカード・1日20枚まで＝アプリと同じ）
 //  weak＝苦手なカード（最初の答えで2回以上忘れた・多い順に10枚）＝毎週の原稿づくりが「苦手なカードからの1問」に使う。英単語は入れない
-//  by_date の words＝その日に出る英単語の枚数（別枠・1日10枚まで）／words_pic＝「絵が欲しい」印の付いた英単語（毎朝の絵づくりが使う）
+//  by_date の words＝その日に出る英単語の枚数（別枠・上限なし＝2026-12-11〜。前は1日10枚まで）／words_pic＝「絵が欲しい」印の付いた英単語（毎朝の絵づくりが使う）
 //  words_goro＝「ゴロが欲しい」印の付いた英単語でゴロがまだ無いもの（毎朝のゴロづくりが使う・2026-12-09）
 function groupOf_(id) { const m = /^kyoyo-(\d+)-/.exec(id); return m ? 'ep' + m[1] : id; }
 function summary_(s) {
-  const MAX_PER_DAY = 20, MAX_WORDS_PER_DAY = 10, DAY = 86400000, SPREAD_FROM = 2;
+  const MAX_PER_DAY = 20, MAX_WORDS_PER_DAY = Infinity, DAY = 86400000, SPREAD_FROM = 2;
   const now = new Date(), cards = s.cards || {}, del = {};
   Object.keys(s.minedel || {}).forEach(function (id) { del[id] = 1; });
   Object.keys(s.skip || {}).forEach(function (id) { if (s.skip[id].on) del[id] = 1; });   // 覚えないカードも、出る枚数・苦手・印から外す
