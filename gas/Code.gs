@@ -212,6 +212,7 @@ function push_(incoming) {
 //  by_date＝今日から7日分の「その日に出る枚数」（新しいカード＋期日の来たカード・1日20枚まで＝アプリと同じ）
 //  weak＝苦手なカード（最初の答えで2回以上忘れた・多い順に10枚）＝毎週の原稿づくりが「苦手なカードからの1問」に使う。英単語は入れない
 //  by_date の words＝その日に出る英単語の枚数（別枠・上限なし＝2026-12-11〜。前は1日10枚まで）／words_pic＝「絵が欲しい」印の付いた英単語（毎朝の絵づくりが使う）
+//  words_next＝印は無いが絵のまだ無い学習中の語（忘れた回数の多い順・5つ）＝words_pic が空の日も1日1枚作るため（2026-12-13）
 //  words_goro＝「ゴロが欲しい」印の付いた英単語でゴロがまだ無いもの（毎朝のゴロづくりが使う・2026-12-09）
 function groupOf_(id) { const m = /^kyoyo-(\d+)-/.exec(id); return m ? 'ep' + m[1] : id; }
 function summary_(s) {
@@ -262,8 +263,11 @@ function summary_(s) {
     .map(function (id) { return { id: id, lapses: lapses[id] }; });
   const flags = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && !wordIds[id] && !del[id]; }).slice(0, 20);
   const wordsPic = Object.keys(s.flags || {}).filter(function (id) { return s.flags[id].on && wordIds[id] && !hasPic[id] && !del[id]; }).slice(0, 10);   // 絵がまだ無い語だけ
+  // 印が無い日も1日1枚の絵を作れるよう、学んでいる語で絵の無いものを忘れた回数の多い順・期日の近い順に5つ（2026-12-13 本人「一日一枚必ず作ろう」）
+  const wordsNext = Object.keys(cards).filter(function (id) { return wordIds[id] && !hasPic[id] && !del[id] && wordsPic.indexOf(id) < 0; })
+    .sort(function (x, y) { return (lapses[y] || 0) - (lapses[x] || 0) || (new Date(cards[x].due) - new Date(cards[y].due)); }).slice(0, 5);
   const wordsGoro = Object.keys(s.goro || {}).filter(function (id) { return s.goro[id].on && wordIds[id] && !hasGoro[id] && !del[id]; }).slice(0, 10);   // ゴロがまだ無い語だけ
   return { by_date: byDate, updated: s.updated, learned: Object.keys(cards).filter(function (id) { return !wordIds[id]; }).length,
-           words: Object.keys(cards).filter(function (id) { return wordIds[id]; }).length, weak: weak, flags: flags, words_pic: wordsPic, words_goro: wordsGoro,
+           words: Object.keys(cards).filter(function (id) { return wordIds[id]; }).length, weak: weak, flags: flags, words_pic: wordsPic, words_next: wordsNext, words_goro: wordsGoro,
            days: Object.keys(days).sort().slice(-14) };
 }
