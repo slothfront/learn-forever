@@ -26,7 +26,7 @@ function doPost(e) {
   try {
     if (req.action === 'data') return out_(dataAll_());
     if (req.action === 'ep') return out_(episode_(Number(req.n)));
-    if (req.action === 'words') return out_(words_());
+    if (req.action === 'words') return out_(words_(!!req.pool));
     if (req.action === 'pull') return out_({ ok: true, state: readJson_(STATE_FILE) });
     if (req.action === 'push') return out_(push_(req.state || {}));
     return out_({ ok: false, error: 'unknown action' });
@@ -138,9 +138,10 @@ function wordsList_() {
   });
   return Object.keys(byId).map(function (k) { const w = byId[k]; if (pic[w.id]) w.img = pic[w.id]; if (goro[w.id]) w.goro = goro[w.id]; return w; });
 }
-function words_() {
+function words_(pool) {
   const cf = folder_(), imgUrl = {};
-  const list = wordsList_();
+  // 順番待ちの語（pool）は、それを分かるアプリ（pool:1 で頼む）にだけ渡す。古いアプリが受け取ると Anki の期日のまま全部が一度に出るため（2026-12-14）
+  const list = wordsList_().filter(function (w) { return pool || !w.pool; });
   list.forEach(function (w) {   // 「どうしても覚えられない語」の絵（2段目で毎週作る）
     if (w.img && !(w.img in imgUrl)) imgUrl[w.img] = fileUrl_(cf, w.img, 'img');
     w.imgUrl = w.img ? imgUrl[w.img] : '';
@@ -214,6 +215,7 @@ function push_(incoming) {
 //  by_date の words＝その日に出る英単語の枚数（別枠・上限なし＝2026-12-11〜。前は1日10枚まで）／words_pic＝「絵が欲しい」印の付いた英単語（毎朝の絵づくりが使う）
 //  words_next＝印は無いが絵のまだ無い学習中の語（忘れた回数の多い順・5つ）＝words_pic が空の日も1日1枚作るため（2026-12-13）
 //  words_goro＝「ゴロが欲しい」印の付いた英単語でゴロがまだ無いもの（毎朝のゴロづくりが使う・2026-12-09）
+//  words_waiting＝順番待ちの英単語（words の pool でまだ入れていない語）の数。アプリが1日7語まで・たまった日は入れない（2026-12-14）
 function groupOf_(id) { const m = /^kyoyo-(\d+)-/.exec(id); return m ? 'ep' + m[1] : id; }
 function summary_(s) {
   const MAX_PER_DAY = 20, MAX_WORDS_PER_DAY = Infinity, DAY = 86400000, SPREAD_FROM = 2;
@@ -236,7 +238,9 @@ function summary_(s) {
   all = all.filter(function (c) { return c && !del[c.id]; });
   const wordIds = {}, hasPic = {}, hasGoro = {}, words = wordsList_();
   words.forEach(function (w) { wordIds[w.id] = 1; if (w.img) hasPic[w.id] = 1; if (w.goro) hasGoro[w.id] = 1; });
-  const byDate = {};
+  const byDate = {}, POOL_PER_DAY = 7, POOL_HOLD = 40;
+  var waiting = words.filter(function (w) { return w.pool && !cards[w.id] && !del[w.id]; }).length;
+  const waiting0 = waiting;
   for (var i = 0; i < 7; i++) {
     const d = Utilities.formatDate(new Date(now.getTime() + i * DAY), TZ, 'yyyy-MM-dd');
     const end = new Date(d + 'T23:59:59+09:00');
@@ -255,7 +259,10 @@ function summary_(s) {
       busy[g] = 1; return true;
     }).length;
     const total = Math.min(MAX_PER_DAY, fresh + due);
-    const wn = words.filter(function (w) { return !del[w.id] && (cards[w.id] ? new Date(cards[w.id].due) <= end : w.date < d); }).length;
+    // 順番待ちの英単語（pool・まだ入れていない）は数えない。入れる分はアプリと同じ決まりの見込み＝覚えている語が POOL_HOLD 語より少ない日に POOL_PER_DAY 語まで（2026-12-14）
+    var wn = words.filter(function (w) { return !del[w.id] && (cards[w.id] ? new Date(cards[w.id].due) <= end : !w.pool && w.date < d); }).length;
+    const added = i === 0 ? words.filter(function (w) { return cards[w.id] && cards[w.id].intro === d; }).length : 0;
+    if (waiting > 0 && wn - added < POOL_HOLD && added < POOL_PER_DAY) { const n = Math.min(POOL_PER_DAY - added, waiting); wn += n; waiting -= n; }
     byDate[d] = { total: total, new: Math.min(fresh, total), review: Math.max(0, total - Math.min(fresh, total)), words: Math.min(MAX_WORDS_PER_DAY, wn) };
   }
   const weak = Object.keys(lapses).filter(function (id) { return lapses[id] >= 2 && cards[id] && !wordIds[id] && !del[id]; })
@@ -268,6 +275,6 @@ function summary_(s) {
     .sort(function (x, y) { return (lapses[y] || 0) - (lapses[x] || 0) || (new Date(cards[x].due) - new Date(cards[y].due)); }).slice(0, 5);
   const wordsGoro = Object.keys(s.goro || {}).filter(function (id) { return s.goro[id].on && wordIds[id] && !hasGoro[id] && !del[id]; }).slice(0, 10);   // ゴロがまだ無い語だけ
   return { by_date: byDate, updated: s.updated, learned: Object.keys(cards).filter(function (id) { return !wordIds[id]; }).length,
-           words: Object.keys(cards).filter(function (id) { return wordIds[id]; }).length, weak: weak, flags: flags, words_pic: wordsPic, words_next: wordsNext, words_goro: wordsGoro,
+           words: Object.keys(cards).filter(function (id) { return wordIds[id]; }).length, weak: weak, flags: flags, words_pic: wordsPic, words_next: wordsNext, words_waiting: waiting0, words_goro: wordsGoro,
            days: Object.keys(days).sort().slice(-14) };
 }

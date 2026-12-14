@@ -285,7 +285,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // 英単語（Driveの words_*.json。本の文章なので公開リポジトリには置かず、合言葉つきでGASから取る）
   const WORDS_STORE = 'recall.words';
   let WORDS = window.SAMPLE_WORDS || [], wordsAt = '';
-  if (!SAMPLE) { try { const w = JSON.parse(localStorage.getItem(WORDS_STORE)); if (w && w.words) { WORDS = w.words; wordsAt = w.at || ''; } } catch (e) {} }
+  if (!SAMPLE) { try { const w = JSON.parse(localStorage.getItem(WORDS_STORE)); if (w && w.words) { WORDS = w.words; wordsAt = w.pool ? (w.at || '') : ''; } } catch (e) {} }   // pool の無い古い取り方の控えは取り直す（順番待ちの語を受け取るため）
   if (!SAMPLE) {   // 前に取ったカードの控え（電波が無くても今日の復習ができる）
     try { const d = JSON.parse(localStorage.getItem(DATA_STORE)); if (d && d.cards) { BASE = d.cards; EPS = d.eps || []; } else { BASE = []; EPS = []; } } catch (e) { BASE = []; EPS = []; }
   }
@@ -295,9 +295,32 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // Ankiから引き継いだ覚え具合（init）を、まだ記録の無い語にだけ入れる（W2＝期限を過ぎた分は明日から少しずつ）
   function seedWords() {
     let n = 0;
-    WORDS.forEach(w => { if (w.init && !S.cards[w.id]) { S.cards[w.id] = Object.assign({}, w.init); n++; } });
+    WORDS.forEach(w => { if (w.init && !w.pool && !S.cards[w.id]) { S.cards[w.id] = Object.assign({}, w.init); n++; } });
     if (n) save();
     return n;
+  }
+  // 順番待ちの英単語（2026-12-14 本人「１日７語でただ、たまりすぎたら新しいの追加しないでほしい」）。
+  // words の pool＝入れる順番（Ankiで思い出せる見込みの低い順）。まだ入れていない語は無いものとして扱い（出ない・数えない）、
+  // その日の最初に、すでに覚えている英単語でその日に出る語が POOL_HOLD 語より少なければ、POOL_PER_DAY 語まで入れる。
+  // 入れた語は Anki の覚え具合を引き継いで今日が期日。入れた日は S.cards の intro に残す（2台で同じ順に入れるので重ならない）
+  const POOL_PER_DAY = 7, POOL_HOLD = 40;
+  const isWaiting = c => !!(c.pool && !S.cards[c.id]);
+  function poolToday(t) {   // { added: 今日入れた語の数, load: 今日出る（出た）覚えている英単語の数・入れた語は除く, waiting: 順番待ちの数 }
+    const end = endOf(t), ids = {}, intro = {};
+    let added = 0, waiting = 0;
+    WORDS.forEach(w => { const x = S.cards[w.id]; if (w.pool && !x) waiting++; if (x && x.intro === t) { intro[w.id] = 1; added++; } });
+    WORDS.forEach(w => { const x = S.cards[w.id]; if (x && !intro[w.id] && !isSkip(w.id) && new Date(x.due) <= end) ids[w.id] = 1; });
+    S.log.forEach(l => { if (!l.retry && !intro[l.id] && /^w-/.test(l.id) && ymd(new Date(l.t)) === t) ids[l.id] = 1; });   // 今日もう答えた語も「今日出た語」
+    return { added: added, load: Object.keys(ids).length, waiting: waiting };
+  }
+  function releasePool() {
+    const t = today(), p = poolToday(t);
+    if (!p.waiting || p.added >= POOL_PER_DAY || p.load >= POOL_HOLD) return 0;
+    const [y, m, d] = t.split('-').map(Number), due = new Date(y, m - 1, d, 0, 0, 0).toISOString();
+    const go = WORDS.filter(w => isWaiting(w) && !isSkip(w.id) && (w.poolFrom || '') <= t).sort((a, b) => a.pool - b.pool).slice(0, POOL_PER_DAY - p.added);   // poolFrom＝この日から入れる
+    go.forEach(w => { S.cards[w.id] = Object.assign({}, w.init || {}, { due: due, intro: t }); });
+    if (go.length) { save(); queuePush(); }
+    return go.length;
   }
   function isFlag(id) { return !!(S.flags[id] && S.flags[id].on); }
   function setFlag(id, on) { S.flags[id] = { on: !!on, t: Date.now() }; }
@@ -316,7 +339,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // skip＝{ id: {on, t} }（印と同じく時刻の新しい方で2台を合わせる）。CARDS の NOT LEARNING から戻せる
   function isSkip(id) { return !!(S.skip && S.skip[id] && S.skip[id].on); }
   function setSkip(id, on) { S.skip[id] = { on: !!on, t: Date.now() }; }
-  function liveCards() { return allCards().filter(c => !isSkip(c.id)); }
+  function liveCards() { return allCards().filter(c => !isSkip(c.id) && !isWaiting(c)); }   // 順番待ちの英単語はまだ無いもの
   function byId(id) { return allCards().find(c => c.id === id); }
   const F = window.FSRS;
   const scheduler = F.fsrs({ request_retention: 0.9, enable_fuzz: true, enable_short_term: false });
@@ -400,6 +423,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // 覚えておかない＝開くたび・日が変わるたび・30分はなれて戻ったときは 'all' から（片方をやり忘れないように）
   function queue(k) {   // その切り替えで今日これから出るカード（main＝最初の答え／again＝忘れて出し直す分）
     ensureDay();
+    releasePool();
     const room = MAX_PER_DAY - S.day.first, wroom = MAX_WORDS_PER_DAY - (S.day.wfirst || 0);
     // 教養のカードを先に、そのあと英単語（別枠）
     const main = (k !== 'w' && room > 0 ? dueOn(today(), 'k').slice(0, room) : []).concat(k !== 'k' && wroom > 0 ? dueOn(today(), 'w').slice(0, wroom) : []);
@@ -497,7 +521,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       const pre = ok && !hard && preview && preview.id === card.id && preview.reps === (S.cards[card.id] ? (S.cards[card.id].reps || 0) : -1) && preview.day === today() ? preview.res : null;
       const res = pre || scheduler.next(before, n, ok ? (hard ? F.Rating.Hard : F.Rating.Good) : F.Rating.Again);
       preview = null;
+      const intro = S.cards[card.id] && S.cards[card.id].intro;
       S.cards[card.id] = res.card;
+      if (intro) S.cards[card.id].intro = intro;   // 入れた日を残す（その日に入れた数を数えるため）
       if (isWord(card)) S.day.wfirst = (S.day.wfirst || 0) + 1; else S.day.first++;
       const lg = { id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, s: +res.card.stability.toFixed(2), d: +res.card.difficulty.toFixed(2), days: res.card.scheduled_days };
       if (ok && hard) lg.h = 1;
@@ -583,10 +609,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     }).catch(() => {});
   }
   function refreshWords() {   // 英単語は大きいので、Drive側が変わったときだけ取り直す
-    return api('words').then(r => {
+    return api('words', { pool: 1 }).then(r => {   // pool:1＝順番待ちの語を分かるアプリ（古いアプリには順番待ちの語を渡さない＝一度に全部入らないように）
       if (!r.ok) return;
       WORDS = r.words || []; wordsAt = r.at || '';
-      try { localStorage.setItem(WORDS_STORE, JSON.stringify({ words: WORDS, at: wordsAt })); } catch (e) {}
+      try { localStorage.setItem(WORDS_STORE, JSON.stringify({ words: WORDS, at: wordsAt, pool: 1 })); } catch (e) {}
       if (seedWords()) queuePush();
       if (!shown) render();
     });
@@ -665,6 +691,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function statusOf(c) {
     if (isSkip(c.id)) return 'NOT LEARNING';
     const s = S.cards[c.id];
+    if (isWaiting(c)) return 'WAITING · #' + c.pool;
     if (!s) return c.date < today() ? 'NEW' : 'FROM TOMORROW';
     const nf = forgotCount(c), lapses = nf ? ' · FORGOT ×' + nf : '';
     return 'NEXT ' + en(ymd(new Date(s.due))) + lapses + (sortBy === 'weak' ? ' · RECALL ' + Math.round(100 * recallOf(c)) + '%' : '');
@@ -1240,6 +1267,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (did) h += '<div class="stats"><div class="stat ok"><div class="n">' + d.ok + '</div><div class="l">GOT IT</div></div>' +
       '<div class="stat"><div class="n">' + d.ng + '</div><div class="l">FORGOT</div></div></div>';
     const td = studyTime()[today()];
+    const pt = poolToday(today());   // 順番待ちの英単語（入れた数／たまっていて休んだ）
+    if (pt.added || pt.waiting) h += '<div class="next">' + (pt.added ? 'New words today: ' + pt.added + '.' : 'No new words today: ' + pt.load + ' words were due.') + ' ' + pt.waiting + ' waiting.' +
+      '<span class="ja">' + (pt.added ? '今日入れた新しい英単語 ' + pt.added + '語' : '今日はたまっているので新しい英単語はお休み（覚えている語が' + POOL_HOLD + '語以上出た日）') + '・順番待ち ' + pt.waiting + '語</span></div>';
     if (td && Math.round((td.k + td.w) / 60)) h += '<div class="next">Today: ' + mins(td.k + td.w) + ' (KYOYO ' + mins(td.k) + ' · WORDS ' + mins(td.w) + ').<span class="ja">今日取り組んだ時間</span></div>';
     h += '<div class="next">' + (rest ? rest + (rest === 1 ? ' more card moves' : ' more cards move') + ' to tomorrow.' : (nextDay ? 'Next: ' + nextN + (nextN === 1 ? ' card' : ' cards') + ' on ' + en(nextDay) + '.' : 'New cards appear when the next episode arrives.')) + '</div>' +
       undoLink() + moreButtons() + '<div class="grow"></div>' + footer;
