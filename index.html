@@ -43,6 +43,8 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
 .tag { font-size: 11px; letter-spacing: .2em; margin-bottom: 14px; display: flex; gap: 8px; align-items: center; }
 .tag .chip { color: var(--blue); border: 1px solid var(--blue); padding: 3px 8px; font-weight: 700; letter-spacing: .06em; }
 .tag .again { border: 1px solid var(--ink); background: var(--ink); color: var(--card); padding: 3px 8px; font-weight: 700; letter-spacing: .06em; }
+.tag .times { border: 1px solid var(--ink); padding: 3px 8px; letter-spacing: .1em; } .tag .times em { font-style: normal; font-family: 'Shippori Mincho', serif; font-weight: 500; letter-spacing: .04em; margin-left: 6px; }   /* 今日何回目（2回目から） */
+.tag .first { border: 1px solid var(--blue); background: var(--blue); color: var(--card); padding: 3px 8px; font-weight: 700; letter-spacing: .14em; }   /* 初めて出るカード（青＝AGAINの黒と分ける） */
 .q { font-weight: 700; font-size: 21px; line-height: 1.75; }
 .hint { font-size: 13px; color: var(--mute); margin-top: 18px; }
 .ans-label { font-family: 'Cormorant Garamond', serif; font-style: italic; font-weight: 500; font-size: 15px; letter-spacing: .12em; margin: 20px 0 8px; padding-top: 16px; border-top: 1px solid var(--ink); }
@@ -92,6 +94,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .tab { font-size: 17px; letter-spacing: .22em; }
 .sample { font-size: 14px; letter-spacing: .08em; }
 .tag { font-size: 13px; letter-spacing: .18em; font-weight: 700; font-variant-numeric: lining-nums; } .tag .chip, .tag .again { letter-spacing: .14em; }
+.tag { flex-wrap: wrap; row-gap: 6px; }   /* 印が増えても狭い画面ではみ出さない（2026-12-14） */
 .hint { font-size: 16px; font-style: italic; }
 .btn { font-weight: 700; font-size: 19px; letter-spacing: .18em; } .btn.show { font-size: 20px; } .btn.small { font-size: 13px; letter-spacing: .12em; }
 .actions .row .btn { font-size: 21px; }
@@ -1156,7 +1159,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const c = cur.card;
     if (isWord(c)) return renderWord(cur);
     let h = header(cur.left) + kindBar() + voiceBar() + '<div class="card" id="card">' +
-      '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + '</div>' +
+      '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + firstTag(c, cur) + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + timesTag(c) + '</div>' +
       '<div class="q">' + esc(c.q) + '</div>';
     if (!shown) {
       h += '<div class="hint">Say the answer in your head, then tap the lower half.</div></div>' +
@@ -1195,12 +1198,26 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   // 英単語の表で例文を見る（2026-12-02 本人「わからない問題は例文を見て意味を考えたい。日本語の意味を知る前に」→ H1＝表にボタン・R1・J1。R1（思い出せた＝Hard）は2026-12-04にE1＝忘れた扱いへ）。
   // 押すと例文だけが出て読み上げる。意味・訳語は SHOW ANSWER まで隠れたまま。分かる語は押さずにそのまま答えへ
+  // 初めて出るカードの印（2026-12-14 本人「新しいカードが初めて出る時には 印をつけて」）。このアプリでまだ一度も答えていないカード
+  //（順番待ちから入った英単語・新しい教養のカード）。出し直し・練習には付けない
+  function firstTag(c, cur) {
+    const x = S.cards[c.id];
+    if (cur.retry || cur.practice || (x && !x.intro) || S.log.some(l => l.id === c.id)) return '';   // 一度も答えていない語・カードだけ（Ankiから持ってきた語は除く）
+    return '<span class="first">NEW</span>';
+  }
+  // 今日何回目か（2026-12-14 本人「そのカードが今日何回目なのか…今日の中で何回見てるのかがわかるようにしてほしい」）。
+  // 今日このカードに答えた回数（出し直し・練習も入れる）＋1。2回目から出す（1回目は何も出さない）
+  function timesTag(c) {
+    const t = today(); let n = 1;
+    S.log.forEach(l => { if (l.id === c.id && ymd(new Date(l.t)) === t) n++; });
+    return n >= 2 ? '<span class="times">' + n + (n === 2 ? 'ND' : n === 3 ? 'RD' : 'TH') + ' TODAY<em>今日' + n + '回目</em></span>' : '';
+  }
   function moreTag(cur) { return cur.practice ? '<span class="again">PRACTICE</span>' : cur.extra ? '<span class="again">EXTRA</span>' : ''; }
   const hintKey = cur => cur.card.id + (cur.retry ? 'r' : '');
   function renderWord(cur) {
     const c = cur.card, hinted = c.example && hint === hintKey(cur);
     let h = header(cur.left) + kindBar() + voiceBar() + '<div class="card" id="card">' +
-      '<div class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + '</div>' +
+      '<div class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + firstTag(c, cur) + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + timesTag(c) + '</div>' +
       '<div class="word">' + esc(c.word) + '</div>' + (c.ipa ? '<div class="ipa">/' + esc(c.ipa) + '/</div>' : '');
     if (!shown) {
       h += '<div>' + sayBtn('w:' + c.id, 'SAY IT') + '</div>' +
