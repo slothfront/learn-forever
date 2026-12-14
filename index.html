@@ -253,6 +253,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .cs-rl { background: repeating-linear-gradient(-45deg, var(--blue) 0 2px, var(--card) 2px 6px); }
 .cs-yg { background: rgba(31,58,110,.4); }
 .cs-mt { background: var(--blue); }
+.cs-wt { background: radial-gradient(circle, var(--ink) 0 1px, var(--card) 1.5px) 0 0 / 4px 4px; }   /* 順番待ち＝点 */
+.srows .num { white-space: nowrap; }   /* 左の説明が長くても数と空きの欄を同じ行に（WAITING） */
 </style>
 </head>
 <body>
@@ -1048,12 +1050,16 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const n = { nw: 0, lr: 0, rl: 0, yg: 0, mt: 0 };
     statPool().forEach(c => { const s = S.cards[c.id]; if (!s || !s.state) n.nw++; else if (s.state === 1) n.lr++; else if (s.state === 3) n.rl++; else if (ivlOf(s) >= MATURE) n.mt++; else n.yg++; });
     const tot = n.nw + n.lr + n.rl + n.yg + n.mt;
+    const wait = statKind === 'k' ? 0 : WORDS.filter(w => isWaiting(w) && !isSkip(w.id)).length;
     const pct = v => { if (!tot) return '—'; const p = 100 * v / tot; return (p === 0 ? '0' : p < 10 ? p.toFixed(1) : Math.round(p)) + '%'; };
     const rows = [['nw', 'NEW', '新規（まだ一度も答えていない）'], ['lr', 'LEARNING', '習得中'], ['rl', 'RELEARNING', '再習得中'], ['yg', 'YOUNG', '復習・未習熟（間隔21日未満）'], ['mt', 'MATURE', '復習・習熟（間隔21日以上）']];
     return '<div class="card"><div class="ans-label first">CARD COUNTS' + ja2('カード枚数') + '</div>' +
       '<div class="cbar">' + rows.map(r => n[r[0]] ? '<span class="cs-' + r[0] + '" style="flex:' + n[r[0]] + '"></span>' : '').join('') + '</div>' +
       '<div class="srows">' + rows.map(r => '<div class="trow"><span><i class="sw cs-' + r[0] + '"></i>' + r[1] + ja2(r[2]) + '</span><span class="num">' + n[r[0]] + '<em>' + pct(n[r[0]]) + '</em></span></div>').join('') +
-      '<div class="trow"><span><b>TOTAL</b>' + ja2('合計') + '</span><span class="num"><b>' + tot + '</b><em></em></span></div></div></div>';
+      '<div class="trow"><span><b>TOTAL</b>' + ja2('合計') + '</span><span class="num"><b>' + tot + '</b><em></em></span></div>' +
+      // 順番待ちの英単語（2026-12-14 本人「カードカウントに反映されてないのでは？」）。まだ出ないので合計と割合には入れず、下に別に出す
+      (wait ? '<div class="trow"><span><i class="sw cs-wt"></i>WAITING' + ja2('順番待ちの英単語（まだ入れていない・1日7語まで入る。合計には入れない）') + '</span><span class="num">' + wait + '<em></em></span></div>' : '') +
+      '</div></div>';
   }
   function ivlHtml() {
     const xs = statPool().map(c => S.cards[c.id]).filter(s => s && s.state).map(ivlOf).sort((a, b) => a - b);
