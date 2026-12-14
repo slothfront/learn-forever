@@ -262,7 +262,8 @@ function summary_(s) {
     // 順番待ちの英単語（pool・まだ入れていない）は数えない。入れる分はアプリと同じ決まりの見込み＝覚えている語が POOL_HOLD 語より少ない日に POOL_PER_DAY 語まで（2026-12-14）
     var wn = words.filter(function (w) { return !del[w.id] && (cards[w.id] ? new Date(cards[w.id].due) <= end : !w.pool && w.date < d); }).length;
     const added = i === 0 ? words.filter(function (w) { return cards[w.id] && cards[w.id].intro === d; }).length : 0;
-    if (waiting > 0 && wn - added < POOL_HOLD && added < POOL_PER_DAY) { const n = Math.min(POOL_PER_DAY - added, waiting); wn += n; waiting -= n; }
+    const room = Math.min(POOL_PER_DAY, POOL_HOLD - (wn - added)) - added;   // 覚えている語と入れた語を合わせて50語まで・7語まで（アプリと同じ）
+    if (waiting > 0 && room > 0) { const n = Math.min(room, waiting); wn += n; waiting -= n; }
     byDate[d] = { total: total, new: Math.min(fresh, total), review: Math.max(0, total - Math.min(fresh, total)), words: Math.min(MAX_WORDS_PER_DAY, wn) };
   }
   const weak = Object.keys(lapses).filter(function (id) { return lapses[id] >= 2 && cards[id] && !wordIds[id] && !del[id]; })

@@ -303,7 +303,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   // 順番待ちの英単語（2026-12-14 本人「１日７語でただ、たまりすぎたら新しいの追加しないでほしい」）。
   // words の pool＝入れる順番（Ankiで思い出せる見込みの低い順）。まだ入れていない語は無いものとして扱い（出ない・数えない）、
-  // その日の最初に、すでに覚えている英単語でその日に出る語が POOL_HOLD 語より少なければ、POOL_PER_DAY 語まで入れる。
+  // その日の最初に、すでに覚えている英単語でその日に出る語と合わせて POOL_HOLD 語になるまで、POOL_PER_DAY 語を上限に入れる（48語の日は2語）。
   // 入れた語は Anki の覚え具合を引き継いで今日が期日。入れた日は S.cards の intro に残す（2台で同じ順に入れるので重ならない）
   const POOL_PER_DAY = 7, POOL_HOLD = 50;   // 2026-12-14 本人「50語以上にしておこうかな」（前は40）
   const isWaiting = c => !!(c.pool && !S.cards[c.id]);
@@ -317,9 +317,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   function releasePool() {
     const t = today(), p = poolToday(t);
-    if (!p.waiting || p.added >= POOL_PER_DAY || p.load >= POOL_HOLD) return 0;
+    // 覚えている語と入れた語を合わせて POOL_HOLD 語まで（2026-12-14 本人「明日が４８なら新しい語は２個」）。7語までの上限はそのまま
+    const room = Math.min(POOL_PER_DAY, POOL_HOLD - p.load) - p.added;
+    if (!p.waiting || room <= 0) return 0;
     const [y, m, d] = t.split('-').map(Number), due = new Date(y, m - 1, d, 0, 0, 0).toISOString();
-    const go = WORDS.filter(w => isWaiting(w) && !isSkip(w.id) && (w.poolFrom || '') <= t).sort((a, b) => a.pool - b.pool).slice(0, POOL_PER_DAY - p.added);   // poolFrom＝この日から入れる
+    const go = WORDS.filter(w => isWaiting(w) && !isSkip(w.id) && (w.poolFrom || '') <= t).sort((a, b) => a.pool - b.pool).slice(0, room);   // poolFrom＝この日から入れる
     go.forEach(w => { S.cards[w.id] = Object.assign({}, w.init || {}, { due: due, intro: t }); });
     if (go.length) { save(); queuePush(); }
     return go.length;
