@@ -238,7 +238,7 @@ function summary_(s) {
   all = all.filter(function (c) { return c && !del[c.id]; });
   const wordIds = {}, hasPic = {}, hasGoro = {}, words = wordsList_();
   words.forEach(function (w) { wordIds[w.id] = 1; if (w.img) hasPic[w.id] = 1; if (w.goro) hasGoro[w.id] = 1; });
-  const byDate = {}, POOL_PER_DAY = 7, POOL_HOLD = 40;
+  const byDate = {}, POOL_PER_DAY = 7, POOL_HOLD = 50;   // アプリと同じ（2026-12-14 40→50）
   var waiting = words.filter(function (w) { return w.pool && !cards[w.id] && !del[w.id]; }).length;
   const waiting0 = waiting;
   for (var i = 0; i < 7; i++) {
