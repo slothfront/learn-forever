@@ -43,7 +43,7 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
 .tag { font-size: 11px; letter-spacing: .2em; margin-bottom: 14px; display: flex; gap: 8px; align-items: center; }
 .tag .chip { color: var(--blue); border: 1px solid var(--blue); padding: 3px 8px; font-weight: 700; letter-spacing: .06em; }
 .tag .again { border: 1px solid var(--ink); background: var(--ink); color: var(--card); padding: 3px 8px; font-weight: 700; letter-spacing: .06em; }
-.tag .times { border: 1px solid var(--ink); padding: 3px 8px; letter-spacing: .1em; } .tag .times em { font-style: normal; font-family: 'Shippori Mincho', serif; font-weight: 500; letter-spacing: .04em; margin-left: 6px; }   /* 今日何回目（2回目から） */
+.tag .times { border: 1px solid var(--ink); padding: 3px 8px; letter-spacing: .1em; }   /* 今日何回目（2回目から） */
 .tag .first { border: 1px solid var(--blue); background: var(--blue); color: var(--card); padding: 3px 8px; font-weight: 700; letter-spacing: .14em; }   /* 初めて出るカード（青＝AGAINの黒と分ける） */
 .q { font-weight: 700; font-size: 21px; line-height: 1.75; }
 .hint { font-size: 13px; color: var(--mute); margin-top: 18px; }
@@ -1206,11 +1206,12 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     return '<span class="first">NEW</span>';
   }
   // 今日何回目か（2026-12-14 本人「そのカードが今日何回目なのか…今日の中で何回見てるのかがわかるようにしてほしい」）。
+  // 英語だけ（2026-12-14 本人「今日2回目 日本語 いらない」）
   // 今日このカードに答えた回数（出し直し・練習も入れる）＋1。2回目から出す（1回目は何も出さない）
   function timesTag(c) {
     const t = today(); let n = 1;
     S.log.forEach(l => { if (l.id === c.id && ymd(new Date(l.t)) === t) n++; });
-    return n >= 2 ? '<span class="times">' + n + (n === 2 ? 'ND' : n === 3 ? 'RD' : 'TH') + ' TODAY<em>今日' + n + '回目</em></span>' : '';
+    return n >= 2 ? '<span class="times">' + n + (n === 2 ? 'ND' : n === 3 ? 'RD' : 'TH') + ' TODAY</span>' : '';
   }
   function moreTag(cur) { return cur.practice ? '<span class="again">PRACTICE</span>' : cur.extra ? '<span class="again">EXTRA</span>' : ''; }
   const hintKey = cur => cur.card.id + (cur.retry ? 'r' : '');
