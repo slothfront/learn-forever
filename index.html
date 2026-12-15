@@ -308,7 +308,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // words の pool＝入れる順番（Ankiで思い出せる見込みの低い順）。まだ入れていない語は無いものとして扱い（出ない・数えない）、
   // その日の最初に、すでに覚えている英単語でその日に出る語と合わせて POOL_HOLD 語になるまで、POOL_PER_DAY 語を上限に入れる（48語の日は2語）。
   // 入れた語は Anki の覚え具合を引き継いで今日が期日。入れた日は S.cards の intro に残す（2台で同じ順に入れるので重ならない）
-  const POOL_PER_DAY = 7, POOL_HOLD = 50;   // 2026-12-14 本人「50語以上にしておこうかな」（前は40）
+  const POOL_PER_DAY = 7, POOL_HOLD = 70;   // 2026-12-15 本人「上限あげる」→合計70語（前は50・その前は40）
   const isWaiting = c => !!(c.pool && !S.cards[c.id]);
   function poolToday(t) {   // { added: 今日入れた語の数, load: 今日出る（出た）覚えている英単語の数・入れた語は除く, waiting: 順番待ちの数 }
     const end = endOf(t), ids = {}, intro = {};
