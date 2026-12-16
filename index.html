@@ -315,7 +315,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     let added = 0, waiting = 0;
     WORDS.forEach(w => { const x = S.cards[w.id]; if (w.pool && !x) waiting++; if (x && x.intro === t) { intro[w.id] = 1; added++; } });
     WORDS.forEach(w => { const x = S.cards[w.id]; if (x && !intro[w.id] && !isSkip(w.id) && new Date(x.due) <= end) ids[w.id] = 1; });
-    S.log.forEach(l => { if (!l.retry && !intro[l.id] && /^w-/.test(l.id) && ymd(new Date(l.t)) === t) ids[l.id] = 1; });   // 今日もう答えた語も「今日出た語」
+    S.log.forEach(l => { if (!l.retry && !intro[l.id] && /^w-/.test(l.id) && dayOf(l.t) === t) ids[l.id] = 1; });   // 今日もう答えた語も「今日出た語」
     return { added: added, load: Object.keys(ids).length, waiting: waiting };
   }
   function releasePool() {
@@ -323,7 +323,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     // 覚えている語と入れた語を合わせて POOL_HOLD 語まで（2026-12-14 本人「明日が４８なら新しい語は２個」）。7語までの上限はそのまま
     const room = Math.min(POOL_PER_DAY, POOL_HOLD - p.load) - p.added;
     if (!p.waiting || room <= 0) return 0;
-    const [y, m, d] = t.split('-').map(Number), due = new Date(y, m - 1, d, 0, 0, 0).toISOString();
+    const [y, m, d] = t.split('-').map(Number), due = new Date(y, m - 1, d, DAY_START, 0, 0).toISOString();
     const go = WORDS.filter(w => isWaiting(w) && !isSkip(w.id) && (w.poolFrom || '') <= t).sort((a, b) => a.pool - b.pool).slice(0, room);   // poolFrom＝この日から入れる
     go.forEach(w => { S.cards[w.id] = Object.assign({}, w.init || {}, { due: due, intro: t }); });
     if (go.length) { save(); queuePush(); }
@@ -340,7 +340,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function goroDue(c) {
     if (!isWord(c) || !c.img || c.goro || isGoro(c.id)) return false;
     const ngs = S.log.filter(l => l.id === c.id && !l.ok && !l.retry && !l.p), since = picSince(c);
-    return (since ? ngs.filter(l => ymd(new Date(l.t)) >= since).length : ngs.length - LEECH) >= GORO_AFTER;
+    return (since ? ngs.filter(l => dayOf(l.t) >= since).length : ngs.length - LEECH) >= GORO_AFTER;
   }
   // 覚えない（2026-12-07 本人「「覚えない」ボタン作って」→外して一覧で戻せる）。Ankiの「保留（Suspend）」と同じ：出題から外すだけで、覚え具合の記録は消さない。
   // skip＝{ id: {on, t} }（印と同じく時刻の新しい方で2台を合わせる）。CARDS の NOT LEARNING から戻せる
@@ -371,14 +371,19 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   const qDate = new URLSearchParams(location.search).get('date');
   function now() {
     const n = new Date();
-    if (qDate) { const [y, m, d] = qDate.split('-').map(Number); n.setFullYear(y, m - 1, d); }
+    if (qDate) { const [y, m, d] = qDate.split('-').map(Number); n.setFullYear(y, m - 1, d); if (n.getHours() < DAY_START) n.setHours(12); }
     if (SAMPLE && !qDate && ymd(n) < '2026-12-01') n.setFullYear(2026, 11, 1);   // 見本は第1回の翌日から始める
     if (SAMPLE && S.sim) n.setDate(n.getDate() + S.sim);
     return n;
   }
   function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-  function today() { return ymd(now()); }
-  function endOf(dayStr) { const [y, m, d] = dayStr.split('-').map(Number); return new Date(y, m - 1, d, 23, 59, 59); }
+  // 1日の区切りは26時＝翌朝2時（2026-12-16 本人「暗記アプリの日付変更時間26時にしたい」）。0時〜2時に答えた分は前の日に数え、
+  // その日に出るカードは翌朝1:59:59までに期日が来るもの。暦の日付（保存した時刻の表示など）は ymd のまま
+  const DAY_START = 2, DAY_SHIFT = DAY_START * 3600000;
+  function dayOf(t) { return ymd(new Date(new Date(t).getTime() - DAY_SHIFT)); }   // 時刻 → 学習の日
+  function dayNow() { return new Date(now().getTime() - DAY_SHIFT); }               // 学習の日の中の時刻（日付の足し引き用）
+  function today() { return ymd(dayNow()); }
+  function endOf(dayStr) { const [y, m, d] = dayStr.split('-').map(Number); return new Date(y, m - 1, d + 1, DAY_START - 1, 59, 59); }
   function en(dayStr) { const [y, m, d] = dayStr.split('-').map(Number);
     return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(y, m - 1, d).getDay()] + ', ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1] + ' ' + d; }
   const FIELD_EN = { '歴史': 'HISTORY', '文学': 'LITERATURE', '視覚芸術': 'VISUAL ARTS', '芸術': 'VISUAL ARTS', '科学': 'SCIENCE', '音楽': 'MUSIC', '哲学': 'PHILOSOPHY', '宗教': 'RELIGION' };
@@ -405,7 +410,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function timesOf(c) { const x = S.cards[c.id]; return x ? (x.reps || 0) : 0; }
   function spread(due, fresh, dayStr) {
     const busy = {}, isEp = c => /^kyoyo-\d+-/.test(c.id);
-    if (dayStr === today()) S.log.forEach(l => { if (!l.retry && ymd(new Date(l.t)) === dayStr) busy[groupOf(l.id)] = 1; });   // 今日もう答えた回
+    if (dayStr === today()) S.log.forEach(l => { if (!l.retry && dayOf(l.t) === dayStr) busy[groupOf(l.id)] = 1; });   // 今日もう答えた回
     fresh.forEach(c => { busy[groupOf(c.id)] = 1; });
     due.forEach(c => { if (timesOf(c) < SPREAD_FROM) busy[groupOf(c.id)] = 1; });
     // その回から出す1枚は、期日がいちばん早いカード（＝いちばん長く待っているカード）。忘れやすい1枚がほかを何日も待たせないように
@@ -461,7 +466,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function moreSeen() { const o = {}; S.log.slice(more.start).forEach(l => { o[l.id] = 1; }); return o; }
   function practicePool(k) {
     const n = now(), t = today(), seen = more ? moreSeen() : {}, answeredToday = {}, ng = ngTodayAll();
-    S.log.forEach(l => { if (ymd(new Date(l.t)) === t) answeredToday[l.id] = 1; });
+    S.log.forEach(l => { if (dayOf(l.t) === t) answeredToday[l.id] = 1; });
     return liveCards().filter(c => S.cards[c.id] && (k === 'all' || (k === 'w') === isWord(c)) && !seen[c.id] && (ng[c.id] || 0) < MAX_RETRY)   // 今日5回忘れたカードは練習にも出さない
       .map(c => ({ c: c, r: scheduler.get_retrievability(revive(S.cards[c.id]), n, false), t: answeredToday[c.id] ? 1 : 0 }))
       .sort((a, b) => a.t - b.t || a.r - b.r).map(x => x.c);
@@ -510,7 +515,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function gotItDays(cur) {
     if (!cur || cur.practice) return null;
     // 出し直し（AGAIN）は、最初に忘れたときに決まった次の日を出す（2026-12-09 本人「何でgot itに次の予定でない？」→「明日と出して」）。押しても変わらない
-    if (cur.retry) { const x = S.cards[cur.card.id]; if (!x) return null; const d = dayDiff(ymd(new Date(x.due)), today()); return d > 0 ? d : null; }
+    if (cur.retry) { const x = S.cards[cur.card.id]; if (!x) return null; const d = dayDiff(dayOf(x.due), today()); return d > 0 ? d : null; }
     const c = cur.card, reps = S.cards[c.id] ? (S.cards[c.id].reps || 0) : -1;
     if (!preview || preview.id !== c.id || preview.reps !== reps || preview.day !== today()) {
       const n = now(), before = S.cards[c.id] ? revive(S.cards[c.id]) : F.createEmptyCard(n);
@@ -547,7 +552,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     save(); queuePush();
   }
   // 今日そのカードを忘れた回数（最初の答え・出し直し・MOREの練習を全部数える）
-  function ngTodayAll() { const t = today(), o = {}; S.log.forEach(l => { if (!l.ok && ymd(new Date(l.t)) === t) o[l.id] = (o[l.id] || 0) + 1; }); return o; }
+  function ngTodayAll() { const t = today(), o = {}; S.log.forEach(l => { if (!l.ok && dayOf(l.t) === t) o[l.id] = (o[l.id] || 0) + 1; }); return o; }
   function ngToday(id) { return ngTodayAll()[id] || 0; }
   function undo() {
     const u = S.undo; if (!u) return;
@@ -630,7 +635,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (!sw || SAMPLE) return;
     const urls = [];
     const add = u => { if (u && urls.indexOf(u) < 0) urls.push(u); };
-    const tm = now(); tm.setDate(tm.getDate() + 1);
+    const tm = dayNow(); tm.setDate(tm.getDate() + 1);
     dueOn(today()).concat(dueOn(ymd(tm))).forEach(c => add(c.imgUrl));
     EPS.slice(-7).forEach(e => add(e.imgUrl));
     if (urls.length) sw.postMessage({ type: 'prefetch', urls: urls });
@@ -701,7 +706,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (isWaiting(c)) return 'WAITING · #' + c.pool;
     if (!s) return c.date < today() ? 'NEW' : 'FROM TOMORROW';
     const nf = forgotCount(c), lapses = nf ? ' · FORGOT ×' + nf : '';
-    return 'NEXT ' + en(ymd(new Date(s.due))) + lapses + (sortBy === 'weak' ? ' · RECALL ' + Math.round(100 * recallOf(c)) + '%' : '');
+    return 'NEXT ' + en(dayOf(s.due)) + lapses + (sortBy === 'weak' ? ' · RECALL ' + Math.round(100 * recallOf(c)) + '%' : '');
   }
   // 忘れた回数＝FSRSの lapses と、記録の「最初の答えで忘れた」回数の多い方（覚え始めで忘れた分は lapses に入らないため）
   let ngCache = null;
@@ -845,7 +850,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // ---- LOG ----
   function daysReviewed() {   // 復習した日の集合（最初の答えだけ数える）
     const set = {};
-    S.log.forEach(l => { if (!l.retry) set[ymd(new Date(l.t))] = (set[ymd(new Date(l.t))] || 0) + 1; });
+    S.log.forEach(l => { if (!l.retry) set[dayOf(l.t)] = (set[dayOf(l.t)] || 0) + 1; });
     return set;
   }
   // ---- 取り組んだ時間（2026-12-02 本人「アプリに取り組んだ時間も日々記録して見えるようにしたい」→ M1・V1・K1） ----
@@ -860,7 +865,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const gaps = {}, out = {};
     rows.forEach((r, i) => {
       const g = i ? (r.t - rows[i - 1].t) / 1000 : Infinity;
-      r.d = ymd(r.t); r.sec = g <= GAP_MAX ? Math.max(0, g) : null;
+      r.d = dayOf(r.t); r.sec = g <= GAP_MAX ? Math.max(0, g) : null;
       if (r.sec != null) (gaps[r.d] = gaps[r.d] || []).push(r.sec);
     });
     const med = d => { const a = (gaps[d] || []).slice().sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : FIRST_SEC; };
@@ -874,7 +879,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function streakHtml(done, t) {
     let best = 0, run = 0, prev = null;
     Object.keys(done).sort().forEach(d => { run = prev !== null && dayNum(d) - prev === 1 ? run + 1 : 1; best = Math.max(best, run); prev = dayNum(d); });
-    const x = now(); x.setHours(12, 0, 0, 0);
+    const x = dayNow(); x.setHours(12, 0, 0, 0);
     const todayDone = !!done[t];
     if (!todayDone) x.setDate(x.getDate() - 1);   // 今日まだでも、昨日まで続いていれば切れていない
     let cur = 0; while (done[ymd(x)]) { cur++; x.setDate(x.getDate() - 1); }
@@ -898,12 +903,12 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     return rows ? '<div class="pweeks">' + rows + '</div>' : '';
   }
   function renderLog() {
-    const done = daysReviewed(), t = today(), mon = mondayOf(now());
+    const done = daysReviewed(), t = today(), mon = mondayOf(dayNow());
     const week = i => { const m = new Date(mon); m.setDate(m.getDate() - 7 * i); return [0, 1, 2, 3, 4, 5, 6].map(k => { const d = new Date(m); d.setDate(d.getDate() + k); return ymd(d); }); };
     const thisWeek = week(0);
     const cell = (ds, big) => '<span class="day' + (done[ds] ? ' on' : '') + (ds === t ? ' today' : '') + (ds > t ? ' future' : '') + (big ? ' big' : '') + '">' + (big ? ['M', 'T', 'W', 'T', 'F', 'S', 'S'][thisWeek.indexOf(ds)] : '') + '</span>';
     const nDays = thisWeek.filter(d => done[d]).length;
-    const weekLog = S.log.filter(l => !l.retry && thisWeek.indexOf(ymd(new Date(l.t))) >= 0);
+    const weekLog = S.log.filter(l => !l.retry && thisWeek.indexOf(dayOf(l.t)) >= 0);
     const okRate = weekLog.length ? Math.round(100 * weekLog.filter(l => l.ok).length / weekLog.length) + '%' : '—';
     const wordIds = {}; WORDS.forEach(w => { wordIds[w.id] = 1; });
     const learned = Object.keys(S.cards).filter(id => !wordIds[id]).length, nWords = Object.keys(S.cards).filter(id => wordIds[id]).length;
@@ -989,9 +994,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       const d = new Date(l.t); if (isNaN(d)) return;
       if (!first || d < first) first = d;
       if (statKind !== 'all' && (statKind === 'w') !== isW(l.id)) return;
-      const k = ymd(d); counts[k] = (counts[k] || 0) + 1;
+      const k = dayOf(d); counts[k] = (counts[k] || 0) + 1;
     });
-    const t = today(), thisMon = mondayOf(now()), start0 = mondayOf(first || now());
+    const t = today(), thisMon = mondayOf(dayNow()), start0 = mondayOf(first ? new Date(first.getTime() - DAY_SHIFT) : dayNow());
     const used = Math.round((thisMon - start0) / (7 * DAY_MS)) + 1;   // 使い始めた週から今週までの週の数
     let nW = 26, start = start0;
     if (26 - used <= 4) nW = 53;
@@ -1031,7 +1036,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     let load = 0, tomorrow = 0;
     statPool().forEach(c => {
       const s = S.cards[c.id]; if (!s || !s.state) return;
-      const x = dayDiff(ymd(new Date(s.due)), t);
+      const x = dayDiff(dayOf(s.due), t);
       if (x === 1) tomorrow++;
       if (s.state === 2) load += 1 / ivlOf(s);
       if (x < 0 && !dueOver) return;
@@ -1132,7 +1137,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function flipCount() {   // { 'YYYY-MM-DD': { k: 枚, w: 枚 } }
     const wordIds = {}; WORDS.forEach(w => { wordIds[w.id] = 1; });
     const out = {};
-    S.log.forEach(l => { const t = new Date(l.t); if (isNaN(t)) return; const o = out[ymd(t)] = out[ymd(t)] || { k: 0, w: 0 }; o[(wordIds[l.id] || /^w-/.test(l.id)) ? 'w' : 'k']++; });
+    S.log.forEach(l => { const t = new Date(l.t); if (isNaN(t)) return; const o = out[dayOf(t)] = out[dayOf(t)] || { k: 0, w: 0 }; o[(wordIds[l.id] || /^w-/.test(l.id)) ? 'w' : 'k']++; });
     return out;
   }
   function cardsCard(t) {
@@ -1210,7 +1215,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // 今日このカードに答えた回数（出し直し・練習も入れる）＋1。2回目から出す（1回目は何も出さない）
   function timesTag(c) {
     const t = today(); let n = 1;
-    S.log.forEach(l => { if (l.id === c.id && ymd(new Date(l.t)) === t) n++; });
+    S.log.forEach(l => { if (l.id === c.id && dayOf(l.t) === t) n++; });
     return n >= 2 ? '<span class="times">' + n + (n === 2 ? 'ND' : n === 3 ? 'RD' : 'TH') + ' TODAY</span>' : '';
   }
   function moreTag(cur) { return cur.practice ? '<span class="again">PRACTICE</span>' : cur.extra ? '<span class="again">EXTRA</span>' : ''; }
@@ -1284,7 +1289,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     // 次に出る日を探す（60日先まで）
     let nextDay = null, nextN = 0;
     for (let i = 1; i <= 60 && !nextDay; i++) {
-      const x = now(); x.setDate(x.getDate() + i); const ds = ymd(x); const n = Math.min(MAX_PER_DAY, dueOn(ds, 'k').length) + Math.min(MAX_WORDS_PER_DAY, dueOn(ds, 'w').length);
+      const x = dayNow(); x.setDate(x.getDate() + i); const ds = ymd(x); const n = Math.min(MAX_PER_DAY, dueOn(ds, 'k').length) + Math.min(MAX_WORDS_PER_DAY, dueOn(ds, 'w').length);
       if (n) { nextDay = ds; nextN = n; }
     }
     const rest = dueOn(today()).length;   // 上限で明日に回した分

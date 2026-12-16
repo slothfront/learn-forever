@@ -216,6 +216,9 @@ function push_(incoming) {
 //  words_next＝印は無いが絵のまだ無い学習中の語（忘れた回数の多い順・5つ）＝words_pic が空の日も1日1枚作るため（2026-12-13）
 //  words_goro＝「ゴロが欲しい」印の付いた英単語でゴロがまだ無いもの（毎朝のゴロづくりが使う・2026-12-09）
 //  words_waiting＝順番待ちの英単語（words の pool でまだ入れていない語）の数。アプリが1日7語まで・たまった日は入れない（2026-12-14）
+// 1日の区切りは26時＝翌朝2時（アプリと同じ・2026-12-16 本人「暗記アプリの日付変更時間26時にしたい」）
+const DAY_SHIFT_ = 2 * 3600000;
+function dayOf_(t) { return Utilities.formatDate(new Date(new Date(t).getTime() - DAY_SHIFT_), TZ, 'yyyy-MM-dd'); }
 function groupOf_(id) { const m = /^kyoyo-(\d+)-/.exec(id); return m ? 'ep' + m[1] : id; }
 function summary_(s) {
   const MAX_PER_DAY = 20, MAX_WORDS_PER_DAY = Infinity, DAY = 86400000, SPREAD_FROM = 2;
@@ -225,7 +228,7 @@ function summary_(s) {
   const lapses = {}, lastNg = {}, days = {};
   (s.log || []).forEach(function (l) {
     if (l.retry) return;
-    days[Utilities.formatDate(new Date(l.t), TZ, 'yyyy-MM-dd')] = 1;
+    days[dayOf_(l.t)] = 1;
     if (!l.ok) { lapses[l.id] = (lapses[l.id] || 0) + 1; lastNg[l.id] = l.t; }
   });
   // カードの一覧は kyoyo_cards_*.json だけを読む（dataAll_ は絵・音声のURLづくりまでして重いので使わない）
@@ -242,13 +245,13 @@ function summary_(s) {
   var waiting = words.filter(function (w) { return w.pool && !cards[w.id] && !del[w.id]; }).length;
   const waiting0 = waiting;
   for (var i = 0; i < 7; i++) {
-    const d = Utilities.formatDate(new Date(now.getTime() + i * DAY), TZ, 'yyyy-MM-dd');
-    const end = new Date(d + 'T23:59:59+09:00');
+    const d = dayOf_(now.getTime() + i * DAY);
+    const end = new Date(new Date(d + 'T23:59:59+09:00').getTime() + DAY_SHIFT_);   // 翌朝1:59:59まで
     const freshList = all.filter(function (c) { return !cards[c.id] && c.date < d; });
     const fresh = freshList.length;
     // 同じ回のカードは、3回目以降は同じ日に1枚だけ（アプリの spread と同じ決まり・2026-11-30）
     const busy = {};
-    if (i === 0) (s.log || []).forEach(function (l) { if (!l.retry && Utilities.formatDate(new Date(l.t), TZ, 'yyyy-MM-dd') === d) busy[groupOf_(l.id)] = 1; });
+    if (i === 0) (s.log || []).forEach(function (l) { if (!l.retry && dayOf_(l.t) === d) busy[groupOf_(l.id)] = 1; });
     freshList.forEach(function (c) { busy[groupOf_(c.id)] = 1; });
     const dueIds = Object.keys(cards).filter(function (id) { return !del[id] && !wordIds[id] && new Date(cards[id].due) <= end; });
     dueIds.forEach(function (id) { if ((cards[id].reps || 0) < SPREAD_FROM) busy[groupOf_(id)] = 1; });
