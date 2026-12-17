@@ -67,6 +67,53 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
 .actions { position: sticky; bottom: 0; background: var(--paper); border-top: 1px solid var(--ink); margin: 0 -16px; padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px)); z-index: 2; }
 .actions .row { display: flex; gap: 12px; }
 .actions .row .btn { flex: 1; min-height: 72px; font-size: 18px; }
+.zhint { display: none; }
+.lpic { display: none; }
+/* 横向き（2026-12-17 本人「横向けたら全画面モードにして。正解不正解は上と下のタッチで分ける」）：答えは画面の上半分で GOT IT・下半分で FORGOT。高さが足りないのでボタンを低く */
+@media (orientation: landscape) {
+  .zhint { display: block; text-align: center; font-size: 11px; letter-spacing: .14em; color: var(--mute); margin-top: 8px; }
+}
+/* スマホの横向き：見出し・タブを詰め、SHOW ANSWER・GOT IT・FORGOT の大きなボタンは隠す（触る場所で答える）。Undo・覚えないは残す */
+@media (orientation: landscape) and (max-height: 560px) {
+  .app { max-width: 820px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-left: calc(16px + env(safe-area-inset-left, 0px)); padding-right: calc(16px + env(safe-area-inset-right, 0px)); }
+  .top { margin-bottom: 6px; } .brand { font-size: 16px; } .count b { font-size: 18px; }
+  .tabs { margin-bottom: 8px; } .tab { min-height: 34px; padding: 6px; font-size: 12px; }
+  .sample { margin-bottom: 8px; padding: 3px 8px; }
+  .card { padding: 16px 20px; margin-bottom: 10px; }
+  .actions { position: static; border-top: none; padding-top: 4px; }
+  .actions .btn.show:not([data-act=hint]), .actions .row { display: none; }
+  .actions .btn.show[data-act=hint] { min-height: 40px; padding: 6px 12px; font-size: 14px; }   /* 例文は横でも見られるように残す */
+  .zhint { margin-top: 0; }
+  /* カードの画面（TODAY）だけ：タブ・切り替え・声のボタンも隠して、カードだけにする（ほかの画面へは縦に戻す） */
+  .app:has(#card) .tabs, .app:has(#card) .kinds, .app:has(#card) .voices { display: none; }
+  /* 答え（2026-12-17 本人「答えもできるだけスクロール不要な形で」）：左に問い・右に答え、絵は答えの右に。字を少し小さく・下の行を1行に */
+  .word { font-size: clamp(30px, 5.2vw, 46px); }
+  .card.flip { display: grid; grid-template-columns: minmax(0, 30%) minmax(0, 1fr); column-gap: 22px; align-items: start; padding: 14px 18px; }
+  .card.flip .q { font-size: 17px; line-height: 1.6; }
+  .card.flip { grid-template-columns: minmax(0, 34%) minmax(0, 1fr); }
+  .card.flip .ca .pic { display: none; }
+  .card.flip .lpic { display: block; } .card.flip .lpic .pic { margin-top: 8px; }
+  .card.flip .lpic .pic img { width: auto; max-width: 100%; max-height: max(90px, calc(100dvh - 250px)); object-fit: contain; }
+  .card.flip .item-acts, .card.flip .fix { display: inline-flex; vertical-align: middle; margin: 8px 8px 0 0; }
+  .card.flip .ca > .ans-label:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+  .card.flip .a { font-size: 21px; } .card.flip .wmean { font-size: 20px; } .card.flip .wja { font-size: 16px; margin-top: 4px; }
+  .card.flip .wex { font-size: 17px; margin-top: 8px; } .card.flip .note { font-size: 14px; line-height: 1.7; margin-top: 8px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 18px; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .actions .zhint { flex-basis: auto; order: -1; }
+  .card.flip .word { font-size: clamp(26px, 3.8vw, 36px); word-break: normal; overflow-wrap: anywhere; }
+  .card.flip .ipa { font-size: 16px; margin-top: 4px; }
+  .card.flip .tag { margin-bottom: 8px; }
+  .card.flip .ans-label { margin: 10px 0 4px; padding-top: 8px; font-size: 13px; }
+  .card.flip .item-acts .btn, .card.flip .fix .btn { min-height: 32px; padding: 3px 8px; font-size: 10px; letter-spacing: .06em; }
+  .card.flip .item-acts, .card.flip .fix { gap: 6px; margin: 6px 6px 0 0; }
+  .card.flip .wex { padding-left: 10px; }
+  .card.flip .wmean, .card.flip .wja { display: inline; } .card.flip .wja { margin-left: 12px; }   /* 意味と訳語を1行に */
+  .card.flip .wgoro { font-size: 14px; line-height: 1.5; margin-top: 6px; padding: 4px 10px; } .card.flip .wgoro .glbl { display: inline; margin-right: 8px; font-size: 11px; }
+  .card.flip .wexja { font-size: 13px; margin-top: 2px; } .card.flip .en { font-size: 16px; margin-top: 4px; }
+  .card.flip .ans-label { display: none; }   /* 横では MEANING・ANSWER の見出しを省く（左右で分かれているので） */
+  .actions .skipl button .ja { display: none; }
+  .undo, .skipl { margin-top: 0; } .undo button, .skipl button { min-height: 36px; padding: 4px 8px; }
+}
 .undo { text-align: center; margin-top: 10px; }
 .skipl { text-align: center; margin-top: 2px; }
 .skipl button { background: none; border: none; font-family: 'Cormorant Garamond', 'Shippori Mincho', serif; font-size: 14px; letter-spacing: .12em; color: var(--mute); padding: 8px 12px; min-height: 44px; cursor: pointer; }
@@ -1183,9 +1230,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (!cur) { if (more) renderMoreEnd(); else renderDone(); return; }
     const c = cur.card;
     if (isWord(c)) return renderWord(cur);
-    let h = header(cur.left) + kindBar() + voiceBar() + '<div class="card" id="card">' +
-      '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + firstTag(c, cur) + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + timesTag(c) + '</div>' +
+    const top = '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + firstTag(c, cur) + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + timesTag(c) + '</div>' +
       '<div class="q">' + esc(c.q) + '</div>';
+    let h = header(cur.left) + kindBar() + voiceBar() + '<div class="card' + (shown ? ' flip' : '') + '" id="card">' + (shown ? '<div class="cq">' + top + lpic(c) + '</div><div class="ca">' : top);
     if (!shown) {
       h += '<div class="hint">Say the answer in your head, then tap the lower half.</div></div>' +
         '<div class="grow"></div><div class="actions"><button class="btn show" data-act="show">SHOW ANSWER</button>' + undoLink() + skipLink() + '</div>';
@@ -1194,10 +1241,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
         (c.en ? '<div class="en">' + esc(c.en) + '</div>' : '') +
         picHtml(c.img, c.credit, c.imgUrl) +
         (c.note ? '<div class="note">' + esc(c.note) + '</div>' : '') +
-        '<div class="fix"><button class="btn small' + (isFlag(c.id) ? ' on' : '') + '" data-act="flag">' + (isFlag(c.id) ? 'MARKED TO FIX' : 'FIX THIS CARD') + '</button></div></div>' +
+        '<div class="fix"><button class="btn small' + (isFlag(c.id) ? ' on' : '') + '" data-act="flag">' + (isFlag(c.id) ? 'MARKED TO FIX' : 'FIX THIS CARD') + '</button></div></div></div>' +
         '<div class="grow"></div><div class="actions"><div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
-        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>' + undoLink() + skipLink() + '</div>';
+        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>' + '<div class="zhint">TOP HALF: GOT IT · BOTTOM HALF: FORGOT</div>' + undoLink() + skipLink() + '</div>';
     }
     app.innerHTML = h;
     // 教養の問いを読む（JA VOICE が ON のとき・カードが出たとき1回。最初の1枚は押してから＝ブラウザの決まり）
@@ -1213,6 +1260,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (c.goro) return '';   // ゴロが付いた語は出さない
     return '<button class="btn small' + (isGoro(c.id) ? ' on' : '') + '" data-act="goro" ' + (attr || '') + '>' + (isGoro(c.id) ? 'GORO WANTED' : 'I WANT A GORO') + '</button>';
   }
+  // 横向きの答えで問いの下に出す絵（縦では隠す・同じ絵なので読み込みは1回）
+  function lpic(c) { return c.img || c.imgUrl ? '<div class="lpic">' + picHtml(c.img, c.credit, c.imgUrl) + '</div>' : ''; }
   function wordBack(c) {
     return '<div class="ans-label">MEANING</div><div class="wmean">' + esc(c.meaning) + '</div>' +
       (c.ja ? '<div class="wja">' + esc(c.ja) + '</div>' : '') +
@@ -1242,9 +1291,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   const hintKey = cur => cur.card.id + (cur.retry ? 'r' : '');
   function renderWord(cur) {
     const c = cur.card, hinted = c.example && hint === hintKey(cur);
-    let h = header(cur.left) + kindBar() + voiceBar() + '<div class="card" id="card">' +
-      '<div class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + firstTag(c, cur) + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + timesTag(c) + '</div>' +
+    const top = '<div class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + firstTag(c, cur) + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + timesTag(c) + '</div>' +
       '<div class="word">' + esc(c.word) + '</div>' + (c.ipa ? '<div class="ipa">/' + esc(c.ipa) + '/</div>' : '');
+    // 答えの画面は 問い（cq）と答え（ca）に分けて包む＝横向きで左右に並べる（縦はそのまま上から下）
+    let h = header(cur.left) + kindBar() + voiceBar() + '<div class="card' + (shown ? ' flip' : '') + '" id="card">' + (shown ? '<div class="cq">' + top + lpic(c) + '</div><div class="ca">' : top);
     if (!shown) {
       h += '<div>' + sayBtn('w:' + c.id, 'SAY IT') + '</div>' +
         (hinted ? '<div class="wex">' + esc(c.example) + '</div><div class="item-acts">' + sayBtn('e:' + c.id, 'EXAMPLE') + '</div>' +
@@ -1253,7 +1303,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
         // 一番下の大きなボタン＝例文がまだなら SHOW EXAMPLE、出したら（例文の無い語も）SHOW ANSWER（2026-12-02 本人 L1）
         '<div class="grow"></div><div class="actions">' + (c.example && !hinted ? '<button class="btn show" data-act="hint">SHOW EXAMPLE</button>' : '<button class="btn show" data-act="show">SHOW ANSWER</button>') + undoLink() + skipLink() + '</div>';
     } else {
-      h += wordBack(c) + '<div class="fix">' + flagBtn(c) + goroBtn(c) + '</div></div>' +
+      h += wordBack(c) + '<div class="fix">' + flagBtn(c) + goroBtn(c) + '</div></div></div>' +
         '<div class="grow"></div><div class="actions">' +
         // 例文を見たあと（2026-12-04 本人 E1＝例文で分かったら忘れた扱い → 2026-12-08 本人「答えが分かっていても例題を聞いて確かめたい時がある。この時はforgotにしないで」→ K1）。
         // 左＝DIDN'T KNOW（例文で分かった・例文でも分からなかった＝FORGOTと同じ。2026-12-08 本人「例文見てもわからない時はneed itはそぐわない」→N2）／右＝KNEW IT（もともと分かっていた＝GOT ITと同じ）。触る場所の左右も同じ
@@ -1262,7 +1312,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
           '<button class="btn primary" data-act="ok">KNEW IT<span class="bsub">&#10003; GOT IT' + gotItTag(cur) + '</span></button></div>'
         : '<div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
-        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>') + undoLink() + skipLink() + '</div>';
+        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>') + '<div class="zhint">TOP HALF: GOT IT · BOTTOM HALF: FORGOT</div>' + undoLink() + skipLink() + '</div>';
     }
     app.innerHTML = h;
     if (!shown && tapped && voice.en && spoken !== c.id + (cur.retry ? 'r' : '')) { spoken = c.id + (cur.retry ? 'r' : ''); speak(c.word); }   // 単語が出たら1回読む（最初の1枚は押してから＝ブラウザの決まり）
@@ -1384,12 +1434,29 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // 触る場所で答える（2026-12-02 本人「画面下半分はどこ触ってもshow answer」「答えだした後は画面の右側をタッチでgot it、左側でforgot」）。
   // TODAYのカードの画面だけ。ボタン・リンク・入力欄はそれぞれの動きのまま。カードより上（見出し・タブ・帯）は何もしない。
   // 表＝画面の下半分で SHOW ANSWER／答え＝右半分で GOT IT・左半分で FORGOT（押しまちがいよけの0.35秒はボタンと同じ）
+  // 横向き（2026-12-17 本人「横向けたら全画面モードにして。正解不正解は上と下のタッチで分ける」）：表＝カードから下のどこでも SHOW ANSWER／
+  // 答え＝画面の上半分で GOT IT・下半分で FORGOT（スマホを左に倒して横にすると、縦の右＝GOT IT が上に来る）
+  const isLand = () => window.matchMedia('(orientation: landscape)').matches;
   function zoneAct(e) {
     if (tab !== 'today' || e.target.closest('a,button,input,textarea,select,label')) return null;
-    const card = document.getElementById('card'); if (!card || e.clientY < card.getBoundingClientRect().top) return null;
+    const card = document.getElementById('card'); if (!card || e.target.closest('.top,.tabs,.sample')) return null;
+    if (!isLand() && e.clientY < card.getBoundingClientRect().top) return null;
+    if (isLand()) return !shown ? 'show' : e.clientY < window.innerHeight / 2 ? 'ok' : 'ng';   // 横はカードより上（見出しとタブの下の帯）を触っても答える
     if (!shown) return e.clientY > window.innerHeight / 2 ? 'show' : null;
     return e.clientX > window.innerWidth / 2 ? 'ok' : 'ng';
   }
+  // 横にしたら全画面。ブラウザの決まりで、全画面にできるのは画面に触れたときだけ＝横にして最初に触ったときに全画面になる（その触った動きもそのまま効く）。
+  // 縦に戻したら全画面をやめる。全画面にできない端末（iPhoneのSafariなど）では何もしない
+  function fullIfLand() {
+    const d = document.documentElement;
+    if (isLand() && !document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  }
+  try {
+    window.matchMedia('(orientation: landscape)').addEventListener('change', m => {
+      if (!m.matches && document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    });
+  } catch (er) {}
+  addEventListener('click', fullIfLand, true);   // 指を離したとき（touchend・click）でないと全画面にできない
   app.addEventListener('click', function (e) {
     tapped = true;
     let b = e.target.closest('[data-act],[data-tab]');
