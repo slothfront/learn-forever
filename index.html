@@ -449,6 +449,25 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     return null;
   }
 
+  // 画面に出ているカードを答えるまで変えない（2026-12-17 本人「答え出そうとすると次のカードの答えが出てきちゃうことがある」）。
+  // 出す順は「いま思い出せる見込みの低い順」で、時間とともに少しずつ入れ替わる。前は答えを出す・答えるたびに選び直していたので、
+  // 問いを見ている間に順が入れ替わると、押したときに別のカードの答えが出た（同期で記録が変わったときも同じ）。
+  // 出したカード（pin）は、そのカードに答える・Undo・切り替え・MOREの出入り・日が変わる・覚えないにする まで使い続ける
+  let pin = null;
+  function stillDue(c) {   // 今日の分では、まだ出す列にいるか（別の端末で答えて同期で消えたときは選び直す）。MOREは選び直さない
+    if (more || c.practice || c.extra) return true;
+    const q = queue(kind), id = c.card.id;
+    return c.retry ? q.again.indexOf(id) >= 0 : q.main.some(x => x.id === id);
+  }
+  function pickCur() {
+    const fresh = more ? moreCurrent() : current();
+    if (pin && pin.kind === kind && pin.more === more && pin.day === today() && byId(pin.cur.card.id) && !isSkip(pin.cur.card.id) &&
+        !S.log.some(l => l.id === pin.cur.card.id && new Date(l.t).getTime() >= pin.t) && stillDue(pin.cur))
+      return Object.assign({}, pin.cur, { left: fresh ? Math.max(fresh.left, 1) : 1 });
+    pin = fresh ? { cur: fresh, kind: kind, more: more, day: today(), t: now().getTime() } : null;
+    return fresh;
+  }
+
   // ---- 答える ----
   // ---- 暇なときの復習 MORE（2026-12-02 本人「暇なときに復習できるようにしてほしい」→ R3・C1・B1） ----
   // 今日の分が終わったあと DONE の画面から入る。1回 MORE_BATCH 枚。
@@ -556,6 +575,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   function ngToday(id) { return ngTodayAll()[id] || 0; }
   function undo() {
     const u = S.undo; if (!u) return;
+    pin = null;   // 戻したカードを出す
     if (u.skip) { if (u.was) S.skip[u.id] = u.was; else delete S.skip[u.id]; S.undo = u.before || null; save(); queuePush(); return; }
     if (u.prev) S.cards[u.id] = u.prev; else delete S.cards[u.id];
     S.day = u.day; S.log.length = u.logLen;
@@ -1159,7 +1179,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (tab === 'log') return renderLog();
     if (kind !== 'all' && !queue(kind === 'k' ? 'w' : 'k').n) kind = 'all';   // もう片方が残っていなければ絞る意味が無い＝ALLに戻す（帯も消える）
     if (more && S.log.length < more.start) more = null;   // MOREを始める前の答えまで戻した＝今日の分に戻る
-    const cur = more ? moreCurrent() : current();
+    const cur = pickCur();
     if (!cur) { if (more) renderMoreEnd(); else renderDone(); return; }
     const c = cur.card;
     if (isWord(c)) return renderWord(cur);
@@ -1386,7 +1406,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     }
     if (b.dataset.act === 'sync') { push(); return; }
     if (b.dataset.tab) { tab = b.dataset.tab; view = null; openId = null; render(); window.scrollTo(0, 0); return; }
-    const act = b.dataset.act, cur = tab === 'today' ? (more ? moreCurrent() : current()) : null;
+    const act = b.dataset.act, cur = tab === 'today' ? pickCur() : null;
     if (tab === 'cards') {
       const id = b.dataset.id;
       if (act === 'open') { openId = openId === id ? null : id; document.getElementById('list').innerHTML = listHtml(); return; }
@@ -1450,7 +1470,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     }
     else if (act === 'undo') { undo(); shown = false; hint = ''; hideToast(); }
     else if (act === 'nextday') { S.sim = (S.sim || 0) + 1; save(); shown = false; }
-    else if (act === 'reset') { if (confirm('Erase the sample records and start over?')) { localStorage.removeItem(KEY); S = load(); seedWords(); shown = false; } }
+    else if (act === 'reset') { if (confirm('Erase the sample records and start over?')) { localStorage.removeItem(KEY); pin = null; S = load(); seedWords(); shown = false; } }
     render();
   });
 
