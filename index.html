@@ -69,12 +69,12 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
 .actions .row .btn { flex: 1; min-height: 72px; font-size: 18px; }
 .zhint { display: none; }
 .lpic { display: none; }
-/* 横向き（2026-12-17 本人「横向けたら全画面モードにして。正解不正解は上と下のタッチで分ける」）：答えは画面の上半分で GOT IT・下半分で FORGOT。高さが足りないのでボタンを低く */
+/* 横向き（2026-12-17 本人「横向けたら全画面モードにして。正解不正解は上と下のタッチで分ける」）：答えは上にスワイプで GOT IT・下にスワイプで FORGOT（2026-12-18〜）*/
 @media (orientation: landscape) {
   .zhint { display: block; text-align: center; font-size: 11px; letter-spacing: .14em; color: var(--mute); margin-top: 8px; }
 }
-/* スマホの横向き：見出し・タブを詰め、SHOW ANSWER・GOT IT・FORGOT の大きなボタンは隠す（触る場所で答える）。Undo・覚えないは残す */
-@media (orientation: landscape) and (max-height: 560px) {
+/* 横向き（スマホもタブレットも・2026-12-18 本人「タブレットは？」→スマホと同じに）：見出し・タブを詰め、SHOW ANSWER・GOT IT・FORGOT の大きなボタンは隠す（触る場所で答える）。Undo・覚えないは残す */
+@media (orientation: landscape) {
   .app { max-width: 820px; padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-left: calc(16px + env(safe-area-inset-left, 0px)); padding-right: calc(16px + env(safe-area-inset-right, 0px)); }
   .top { margin-bottom: 6px; } .brand { font-size: 16px; } .count b { font-size: 18px; }
   .tabs { margin-bottom: 8px; } .tab { min-height: 34px; padding: 6px; font-size: 12px; }
@@ -84,8 +84,6 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
   .actions .btn.show:not([data-act=hint]), .actions .row { display: none; }
   .actions .btn.show[data-act=hint] { min-height: 40px; padding: 6px 12px; font-size: 14px; }   /* 例文は横でも見られるように残す */
   .zhint { margin-top: 0; }
-  /* カードの画面（TODAY）だけ：タブ・切り替え・声のボタンも隠して、カードだけにする（ほかの画面へは縦に戻す） */
-  .app:has(#card) .tabs, .app:has(#card) .kinds, .app:has(#card) .voices { display: none; }
   /* 答え（2026-12-17 本人「答えもできるだけスクロール不要な形で」）：左に問い・右に答え、絵は答えの右に。字を少し小さく・下の行を1行に */
   .word { font-size: clamp(30px, 5.2vw, 46px); }
   .card.flip { display: grid; grid-template-columns: minmax(0, 30%) minmax(0, 1fr); column-gap: 22px; align-items: start; padding: 14px 18px; }
@@ -113,6 +111,22 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
   .card.flip .ans-label { display: none; }   /* 横では MEANING・ANSWER の見出しを省く（左右で分かれているので） */
   .actions .skipl button .ja { display: none; }
   .undo, .skipl { margin-top: 0; } .undo button, .skipl button { min-height: 36px; padding: 4px 8px; }
+}
+/* スマホの横（高さが足りない）：カードの画面（TODAY）だけ、タブ・切り替え・声のボタンも隠してカードだけにする（ほかの画面へは縦に戻す）。タブレットは残す */
+@media (orientation: landscape) and (max-height: 560px) {
+  .app:has(#card) .tabs, .app:has(#card) .kinds, .app:has(#card) .voices { display: none; }
+}
+/* タブレットの横：広さに合わせて幅と字を大きく */
+@media (orientation: landscape) and (min-height: 561px) {
+  .app { max-width: 1100px; }
+  .card { padding: 22px 28px; }
+  .card.flip { padding: 22px 28px; column-gap: 32px; }
+  .card.flip .word { font-size: clamp(34px, 4.2vw, 54px); } .card.flip .ipa { font-size: 19px; }
+  .card.flip .q { font-size: 21px; } .card.flip .a { font-size: 26px; } .card.flip .en { font-size: 19px; } .card.flip .note { font-size: 16px; }
+  .card.flip .wmean { font-size: 25px; } .card.flip .wja { font-size: 20px; } .card.flip .wex { font-size: 21px; } .card.flip .wexja { font-size: 15px; }
+  .card.flip .wgoro { font-size: 17px; }
+  .card.flip .item-acts .btn, .card.flip .fix .btn { min-height: 40px; padding: 6px 12px; font-size: 12px; }
+  .zhint { font-size: 13px; }
 }
 .undo { text-align: center; margin-top: 10px; }
 .skipl { text-align: center; margin-top: 2px; }
@@ -1244,7 +1258,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
         '<div class="fix"><button class="btn small' + (isFlag(c.id) ? ' on' : '') + '" data-act="flag">' + (isFlag(c.id) ? 'MARKED TO FIX' : 'FIX THIS CARD') + '</button></div></div></div>' +
         '<div class="grow"></div><div class="actions"><div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
-        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>' + '<div class="zhint">TOP HALF: GOT IT · BOTTOM HALF: FORGOT</div>' + undoLink() + skipLink() + '</div>';
+        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>' + '<div class="zhint">SWIPE UP: GOT IT · SWIPE DOWN: FORGOT</div>' + undoLink() + skipLink() + '</div>';
     }
     app.innerHTML = h;
     // 教養の問いを読む（JA VOICE が ON のとき・カードが出たとき1回。最初の1枚は押してから＝ブラウザの決まり）
@@ -1312,7 +1326,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
           '<button class="btn primary" data-act="ok">KNEW IT<span class="bsub">&#10003; GOT IT' + gotItTag(cur) + '</span></button></div>'
         : '<div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
-        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>') + '<div class="zhint">TOP HALF: GOT IT · BOTTOM HALF: FORGOT</div>' + undoLink() + skipLink() + '</div>';
+        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>') + '<div class="zhint">SWIPE UP: GOT IT · SWIPE DOWN: FORGOT</div>' + undoLink() + skipLink() + '</div>';
     }
     app.innerHTML = h;
     if (!shown && tapped && voice.en && spoken !== c.id + (cur.retry ? 'r' : '')) { spoken = c.id + (cur.retry ? 'r' : ''); speak(c.word); }   // 単語が出たら1回読む（最初の1枚は押してから＝ブラウザの決まり）
@@ -1412,6 +1426,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // 80px以上ほぼ横に右へ・0.8秒以内。画面の左端24pxから始めた指は端末の「戻る」の操作なので見ない（アプリが閉じるのとぶつけない）。
   // 入力欄・音声の再生バーの上では動かない。取り消すものが無いときは何もしない。横に動かした指はタップ（答える）にならない
   let sw = null;
+  const swipeAnswerOn = () => isLand() && tab === 'today' && shown && !!document.getElementById('card');
+  window.lfNoPull = swipeAnswerOn;   // 横の答えの画面では「引っぱって更新」をしない（下にスワイプ＝FORGOT とぶつけない）
   addEventListener('touchstart', e => {
     const t = e.touches[0];
     sw = (tab === 'today' && e.touches.length === 1 && t.clientX > 24 && !(e.target.closest && e.target.closest('input,textarea,select,audio,[contenteditable]')))
@@ -1421,6 +1437,12 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (!sw) return;
     const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, quick = Date.now() - sw.t < 800;
     sw = null;
+    // 横向きの答えの画面：上にスワイプで GOT IT・下にスワイプで FORGOT（2026-12-18 本人「スマホもタブレットも横のとき、上にスワイプでgot it 下にスワイプでforgot にして」）。
+    // 60px以上ほぼ縦に・0.8秒以内。動きは GOT IT／FORGOT のボタン（横では隠れている）を押したのと同じ
+    if (quick && swipeAnswerOn() && Math.abs(dy) >= 60 && Math.abs(dx) < Math.abs(dy) * 0.6) {
+      const btn = app.querySelector('.actions [data-act="' + (dy < 0 ? 'ok' : 'ng') + '"]'); if (btn) btn.click();
+      return;
+    }
     if (!quick || dx < 80 || Math.abs(dy) > dx * 0.5 || !S.undo || tab !== 'today') return;
     const id = S.undo.id, c = byId(id);
     undo(); shown = false; hint = ''; spoken = ''; render(); window.scrollTo(0, 0);
@@ -1435,13 +1457,13 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // TODAYのカードの画面だけ。ボタン・リンク・入力欄はそれぞれの動きのまま。カードより上（見出し・タブ・帯）は何もしない。
   // 表＝画面の下半分で SHOW ANSWER／答え＝右半分で GOT IT・左半分で FORGOT（押しまちがいよけの0.35秒はボタンと同じ）
   // 横向き（2026-12-17 本人「横向けたら全画面モードにして。正解不正解は上と下のタッチで分ける」）：表＝カードから下のどこでも SHOW ANSWER／
-  // 答え＝画面の上半分で GOT IT・下半分で FORGOT（スマホを左に倒して横にすると、縦の右＝GOT IT が上に来る）
+  // 答え＝上にスワイプで GOT IT・下にスワイプで FORGOT（2026-12-18〜。前は画面の上半分・下半分を触る）
   const isLand = () => window.matchMedia('(orientation: landscape)').matches;
   function zoneAct(e) {
     if (tab !== 'today' || e.target.closest('a,button,input,textarea,select,label')) return null;
     const card = document.getElementById('card'); if (!card || e.target.closest('.top,.tabs,.sample')) return null;
     if (!isLand() && e.clientY < card.getBoundingClientRect().top) return null;
-    if (isLand()) return !shown ? 'show' : e.clientY < window.innerHeight / 2 ? 'ok' : 'ng';   // 横はカードより上（見出しとタブの下の帯）を触っても答える
+    if (isLand()) return !shown ? 'show' : null;   // 横：表はどこを触っても答えを出す。答えは触っても何もしない（上下のスワイプで答える＝2026-12-18）
     if (!shown) return e.clientY > window.innerHeight / 2 ? 'show' : null;
     return e.clientX > window.innerWidth / 2 ? 'ok' : 'ng';
   }
@@ -1571,7 +1593,7 @@ function pullToRefresh(onRefresh) {
   addEventListener('touchstart', e => {
     const t = e.target;
     y0 = (!busy && e.touches.length === 1 && (document.scrollingElement || document.documentElement).scrollTop <= 0 &&
-      !(t.closest && t.closest('input,textarea,select,[contenteditable],[data-noptr]'))) ? e.touches[0].clientY : null;
+      !(t.closest && t.closest('input,textarea,select,[contenteditable],[data-noptr]')) && !(window.lfNoPull && window.lfNoPull())) ? e.touches[0].clientY : null;
     x0 = e.touches[0].clientX; dy = 0; bar.style.transition = 'none';
   }, { passive: true });
   addEventListener('touchmove', e => {
