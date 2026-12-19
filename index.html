@@ -112,9 +112,15 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
   .actions .skipl button .ja { display: none; }
   .undo, .skipl { margin-top: 0; } .undo button, .skipl button { min-height: 36px; padding: 4px 8px; }
 }
-/* スマホの横（高さが足りない）：カードの画面（TODAY）だけ、タブ・切り替え・声のボタンも隠してカードだけにする（ほかの画面へは縦に戻す）。タブレットは残す */
+/* スマホの横（高さが足りない）：カードの画面（TODAY）では種類の切り替え（ALL・KYOYO・WORDS）だけ隠す。
+   上のタブと声のオンオフは残す（2026-12-19 本人「上のタブを横画面でも残して 音声のオンオフも残す」）。声のボタンは LEARN FOREVER の行の真ん中に置いて高さを節約 */
 @media (orientation: landscape) and (max-height: 560px) {
-  .app:has(#card) .tabs, .app:has(#card) .kinds, .app:has(#card) .voices { display: none; }
+  .app:has(#card) .kinds { display: none; }
+  .app { position: relative; }
+  .app .voices { position: absolute; top: calc(4px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); margin: 0; z-index: 2; }
+  .app .voices .vbtn { min-height: 28px; padding: 3px 9px; font-size: 10px; }
+  .tabs { margin-bottom: 6px; } .tab { min-height: 30px; padding: 4px 6px; }
+  .card:not(.flip) .say { min-height: 34px; padding: 4px 14px; margin-top: 8px; font-size: 12px; }   /* 単語の表の SAY IT を小さく＝タブの分の高さを回す */
 }
 /* タブレットの横：広さに合わせて幅と字を大きく */
 @media (orientation: landscape) and (min-height: 561px) {
@@ -320,6 +326,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 @media (orientation: landscape) {
   .app { max-width: none; }
   .app:has(#card) .grow { display: none; }
+  .card:not(.flip) .hint { display: none; }   /* 「下半分を触って」の案内は横では合わない（どこを触っても答えが出る）ので省く */
   .actions .btn.show[data-act=hint] { width: auto; flex: 0 1 auto; padding: 6px 22px; }   /* 例文の札は Undo などと同じ行に置いて、カードに高さを回す */
   .card .q { font-size: calc(var(--k, 1) * 19px); }
   .card .hint { font-size: calc(var(--k, 1) * 13px); }
@@ -338,7 +345,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   .card.flip .wja { font-size: calc(var(--k, 1) * 16px); }
   .card.flip .wexja { font-size: calc(var(--k, 1) * 13px); }
   .card.flip .wgoro { font-size: calc(var(--k, 1) * 14px); }
-  .card.flip .lpic .pic img { height: calc(var(--k, 1) * 130px); max-height: none; aspect-ratio: auto 4 / 3; }   /* 絵の高さを先に決めておく＝読み込みの後で大きさが変わらない */
+  .card.flip .lpic .pic img { height: calc(var(--k, 1) * var(--kp, 1) * 130px); max-height: none; aspect-ratio: auto 4 / 3; }   /* 絵の高さを先に決めておく＝読み込みの後で大きさが変わらない */
 }
 </style>
 </head>
@@ -1506,6 +1513,13 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     else if (!fits(lo)) hi = lo;
     else for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
     card.style.setProperty('--k', lo.toFixed(3));
+    card.style.removeProperty('--kp');
+    if (!fits(lo) && card.querySelector('.lpic img')) {   // 字を一番小さくしても入らなければ、絵だけさらに小さく（低い画面のスマホ用）
+      let a = 0.3, z = 1;
+      const fp = q => { card.style.setProperty('--kp', q.toFixed(3)); return fits(lo); };
+      if (!fp(a)) z = a; else for (let i = 0; i < 6; i++) { const m = (a + z) / 2; if (fp(m)) a = m; else z = m; }
+      card.style.setProperty('--kp', a.toFixed(3));
+    }
     if (!fits(lo)) card.classList.add('wrapw');
     if (avail > 0) card.style.minHeight = avail + 'px';
     card.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => requestAnimationFrame(fitLand), { once: true }); });
