@@ -255,7 +255,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .ipa { font-family: 'Cormorant Garamond', 'Noto Serif', serif; font-size: 20px; margin-top: 8px; color: var(--mute); }
 .say { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; }
 .wmean { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 23px; line-height: 1.45; color: var(--blue); }
-.wja { font-family: 'Shippori Mincho', serif; font-weight: 700; font-size: 19px; line-height: 1.6; margin-top: 8px; }   /* 日本語の訳語（本人「意味に日本語もつけたい」→J1 短い訳語） */
+.wja { font-family: 'Shippori Mincho', serif; font-weight: 700; font-size: 19px; line-height: 1.6; margin-top: 8px; word-break: keep-all; overflow-wrap: anywhere; }   /* 日本語の訳語（本人「意味に日本語もつけたい」→J1 短い訳語） */
 .wexja { display: block; font-family: 'Shippori Mincho', serif; font-style: normal; font-size: 14px; line-height: 1.6; color: var(--mute); margin-top: 6px; }   /* 例文の日本語訳（2026-12-02 本人「例文の日本語訳も見たい」）。答えの画面とCARDSだけ＝表の SHOW EXAMPLE では出さない（意味が分かってしまうため） */
 .morebox { margin-top: 22px; border-top: 1px solid var(--ink); padding-top: 4px; }
 .morebtns { display: flex; gap: 10px; margin-top: 8px; } .morebtns .btn { flex: 1; }
@@ -1305,9 +1305,11 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   // 横向きの答えで問いの下に出す絵（縦では隠す・同じ絵なので読み込みは1回）
   function lpic(c) { return c.img || c.imgUrl ? '<div class="lpic">' + picHtml(c.img, c.credit, c.imgUrl) + '</div>' : ''; }
+  // 訳語は「・」「、」などの区切りでだけ折り返す（言葉の途中で折らない＝2026-12-19 本人「縦画面でも日本語の意味を改行して」）
+  function jaWrap(t) { return esc(t).replace(/([・、，,；;／\/])/g, '$1<wbr>'); }
   function wordBack(c) {
     return '<div class="ans-label">MEANING</div><div class="wmean">' + esc(c.meaning) + '</div>' +
-      (c.ja ? '<div class="wja">' + esc(c.ja) + '</div>' : '') +
+      (c.ja ? '<div class="wja" lang="ja">' + jaWrap(c.ja) + '</div>' : '') +
       (c.goro ? '<div class="wgoro"><span class="glbl">GORO</span>' + esc(c.goro) + '</div>' : '') +
       picHtml(c.img, c.credit, c.imgUrl) +
       (c.example ? '<div class="wex">' + esc(c.example) + (c.exja ? '<span class="wexja">' + esc(c.exja) + '</span>' : '') + '</div>' : '') +
