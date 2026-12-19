@@ -121,10 +121,6 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
   .app { max-width: 1100px; }
   .card { padding: 22px 28px; }
   .card.flip { padding: 22px 28px; column-gap: 32px; }
-  .card.flip .word { font-size: clamp(34px, 4.2vw, 54px); } .card.flip .ipa { font-size: 19px; }
-  .card.flip .q { font-size: 21px; } .card.flip .a { font-size: 26px; } .card.flip .en { font-size: 19px; } .card.flip .note { font-size: 16px; }
-  .card.flip .wmean { font-size: 25px; } .card.flip .wja { font-size: 20px; } .card.flip .wex { font-size: 21px; } .card.flip .wexja { font-size: 15px; }
-  .card.flip .wgoro { font-size: 17px; }
   .card.flip .item-acts .btn, .card.flip .fix .btn { min-height: 40px; padding: 6px 12px; font-size: 12px; }
   .zhint { font-size: 13px; }
 }
@@ -319,6 +315,31 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .cs-mt { background: var(--blue); }
 .cs-wt { background: radial-gradient(circle, var(--ink) 0 1px, var(--card) 1.5px) 0 0 / 4px 4px; }   /* 順番待ち＝点 */
 .srows .num { white-space: nowrap; }   /* 左の説明が長くても数と空きの欄を同じ行に（WAITING） */
+/* 横は画面いっぱい（2026-12-19 本人「画面いっぱい使って」）：幅の上限をなくし、カードを下まで伸ばし、字と絵は入る限り大きく。
+   大きさの倍率 --k は fitLand() が画面に収まる一番大きい値を探して決める（短い答えは大きく・長い答えは小さく） */
+@media (orientation: landscape) {
+  .app { max-width: none; }
+  .app:has(#card) .grow { display: none; }
+  .actions .btn.show[data-act=hint] { width: auto; flex: 0 1 auto; padding: 6px 22px; }   /* 例文の札は Undo などと同じ行に置いて、カードに高さを回す */
+  .card .q { font-size: calc(var(--k, 1) * 19px); }
+  .card .hint { font-size: calc(var(--k, 1) * 13px); }
+  .card .word { font-size: calc(var(--k, 1) * 46px); }
+  .card .ipa { font-size: calc(var(--k, 1) * 16px); }
+  .card .wex, .card.flip .wex { font-size: calc(var(--k, 1) * 17px); }
+  .card .word, .card.flip .word { white-space: nowrap; overflow-wrap: normal; }   /* 単語は途中で折らない（入らなければ --k を下げる） */
+  .card.wrapw .word { white-space: normal; overflow-wrap: anywhere; }             /* 一番小さくしても入らない長い語だけ折る */
+  .card.flip { grid-template-columns: fit-content(46%) minmax(0, 1fr); }          /* 左（語と絵）は中身の幅まで・残りを答えに */
+  .card.flip .word { font-size: calc(var(--k, 1) * 34px); }
+  .card.flip .q { font-size: calc(var(--k, 1) * 17px); }
+  .card.flip .a { font-size: calc(var(--k, 1) * 21px); }
+  .card.flip .en { font-size: calc(var(--k, 1) * 16px); }
+  .card.flip .note { font-size: calc(var(--k, 1) * 14px); }
+  .card.flip .wmean { font-size: calc(var(--k, 1) * 20px); }
+  .card.flip .wja { font-size: calc(var(--k, 1) * 16px); }
+  .card.flip .wexja { font-size: calc(var(--k, 1) * 13px); }
+  .card.flip .wgoro { font-size: calc(var(--k, 1) * 14px); }
+  .card.flip .lpic .pic img { max-height: calc(var(--k, 1) * 130px); }
+}
 </style>
 </head>
 <body>
@@ -1467,6 +1488,31 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (!shown) return e.clientY > window.innerHeight / 2 ? 'show' : null;
     return e.clientX > window.innerWidth / 2 ? 'ok' : 'ng';
   }
+  // 横は画面いっぱい（2026-12-19 本人「画面いっぱい使って」）：カードが画面の下（Undo などの行の上）まで届くように伸ばし、
+  // 字と絵の倍率 --k を 0.7〜3 の間で、カードが画面に収まる一番大きい値に決める（二分探し）。描き直し・向きや大きさの変化・絵の読み込みのたびに測り直す
+  function fitLand() {
+    const card = document.getElementById('card');
+    if (!card) return;
+    card.style.minHeight = '';
+    if (!isLand() || tab !== 'today') { card.style.removeProperty('--k'); return; }
+    const act = app.querySelector('.actions');
+    const avail = window.innerHeight - (card.getBoundingClientRect().top + window.scrollY) - (act ? act.offsetHeight : 0) - 10;
+    card.classList.remove('wrapw');
+    const words = [...card.querySelectorAll('.word')];
+    const fits = k => { card.style.setProperty('--k', k.toFixed(3));
+      return card.offsetHeight <= avail && card.scrollWidth <= card.clientWidth + 1 && words.every(w => w.scrollWidth <= w.clientWidth + 1); };
+    let lo = 0.7, hi = 3;
+    if (fits(hi)) lo = hi;
+    else if (!fits(lo)) hi = lo;
+    else for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
+    card.style.setProperty('--k', lo.toFixed(3));
+    if (!fits(lo)) card.classList.add('wrapw');
+    if (avail > 0) card.style.minHeight = avail + 'px';
+    card.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => requestAnimationFrame(fitLand), { once: true }); });
+  }
+  try { new MutationObserver(() => requestAnimationFrame(fitLand)).observe(app, { childList: true }); } catch (er) {}
+  addEventListener('resize', () => requestAnimationFrame(fitLand));
+  try { document.fonts && document.fonts.ready.then(() => fitLand()); } catch (er) {}
   // 横にしたら全画面。ブラウザの決まりで、全画面にできるのは画面に触れたときだけ＝横にして最初に触ったときに全画面になる（その触った動きもそのまま効く）。
   // 縦に戻したら全画面をやめる。全画面にできない端末（iPhoneのSafariなど）では何もしない
   function fullIfLand() {
