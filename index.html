@@ -338,7 +338,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   .card.flip .wja { font-size: calc(var(--k, 1) * 16px); }
   .card.flip .wexja { font-size: calc(var(--k, 1) * 13px); }
   .card.flip .wgoro { font-size: calc(var(--k, 1) * 14px); }
-  .card.flip .lpic .pic img { max-height: calc(var(--k, 1) * 130px); }
+  .card.flip .lpic .pic img { height: calc(var(--k, 1) * 130px); max-height: none; aspect-ratio: auto 4 / 3; }   /* 絵の高さを先に決めておく＝読み込みの後で大きさが変わらない */
 }
 </style>
 </head>
@@ -1510,7 +1510,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (avail > 0) card.style.minHeight = avail + 'px';
     card.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => requestAnimationFrame(fitLand), { once: true }); });
   }
-  try { new MutationObserver(() => requestAnimationFrame(fitLand)).observe(app, { childList: true }); } catch (er) {}
+  // 描き直しの直後（画面に出る前）に測る＝普通の大きさで一瞬出てから変わる「パパっ」を無くす（2026-12-19 本人「答えを表示する時一瞬ラグがある」）
+  try { new MutationObserver(() => fitLand()).observe(app, { childList: true }); } catch (er) {}
   addEventListener('resize', () => requestAnimationFrame(fitLand));
   try { document.fonts && document.fonts.ready.then(() => fitLand()); } catch (er) {}
   // 横にしたら全画面。ブラウザの決まりで、全画面にできるのは画面に触れたときだけ＝横にして最初に触ったときに全画面になる（その触った動きもそのまま効く）。
