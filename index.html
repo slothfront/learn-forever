@@ -326,7 +326,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 @media (orientation: landscape) {
   .app { max-width: none; }
   .app:has(#card) .grow { display: none; }
-  .card:not(.flip) .hint { display: none; }   /* 「下半分を触って」の案内は横では合わない（どこを触っても答えが出る）ので省く */
+  .card:not(.flip) .hint { display: none; }
+  .card.flip.jabr .wja { display: block; margin-left: 0; margin-top: 4px; }   /* 意味（英）と訳語が1行に入らないときは訳語を次の行へ（2026-12-19 本人「この場合日本語の意味は改行したい」） */   /* 「下半分を触って」の案内は横では合わない（どこを触っても答えが出る）ので省く */
   .actions .btn.show[data-act=hint] { width: auto; flex: 0 1 auto; padding: 6px 22px; }   /* 例文の札は Undo などと同じ行に置いて、カードに高さを回す */
   .card .q { font-size: calc(var(--k, 1) * 19px); }
   .card .hint { font-size: calc(var(--k, 1) * 13px); }
@@ -1506,7 +1507,12 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const avail = window.innerHeight - (card.getBoundingClientRect().top + window.scrollY) - (act ? act.offsetHeight : 0) - 10;
     card.classList.remove('wrapw');
     const words = [...card.querySelectorAll('.word')];
-    const fits = k => { card.style.setProperty('--k', k.toFixed(3));
+    const wm = card.querySelector('.wmean'), wj = card.querySelector('.wja');
+    // 訳語が意味（英）の行からはみ出して折り返す・次の行へ落ちるなら、訳語を丸ごと次の行に置く
+    const jaBreak = () => { if (!wm || !wj) return; card.classList.remove('jabr');
+      const r = wj.getClientRects(), m = wm.getClientRects(); if (!r.length || !m.length) return;
+      if (r.length > 1 || m.length > 1 || r[0].top > m[m.length - 1].bottom - 4) card.classList.add('jabr'); };
+    const fits = k => { card.style.setProperty('--k', k.toFixed(3)); jaBreak();
       return card.offsetHeight <= avail && card.scrollWidth <= card.clientWidth + 1 && words.every(w => w.scrollWidth <= w.clientWidth + 1); };
     let lo = 0.7, hi = 3;
     if (fits(hi)) lo = hi;
