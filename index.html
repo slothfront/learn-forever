@@ -68,6 +68,7 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
 .actions .row { display: flex; gap: 12px; }
 .actions .row .btn { flex: 1; min-height: 72px; font-size: 18px; }
 .zhint { display: none; }
+.kvrow { display: contents; }   /* 種類の切り替えと声のボタンの入れ物（縦だけ1行に並べる＝下の @media (orientation: portrait)） */
 .lpic { display: none; }
 /* 横向き（2026-12-17 本人「横向けたら全画面モードにして。正解不正解は上と下のタッチで分ける」）：答えは上にスワイプで GOT IT・下にスワイプで FORGOT（2026-12-18〜）*/
 @media (orientation: landscape) {
@@ -347,6 +348,53 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   .card.flip .wexja { font-size: calc(var(--k, 1) * 13px); }
   .card.flip .wgoro { font-size: calc(var(--k, 1) * 14px); }
   .card.flip .lpic .pic img { height: calc(var(--k, 1) * var(--kp, 1) * 130px); max-height: none; aspect-ratio: auto 4 / 3; }   /* 絵の高さを先に決めておく＝読み込みの後で大きさが変わらない */
+}
+/* 縦も上下のスワイプで答える（2026-12-20 本人「見えるところが少ない。いつも上下で正解不正解にしたい」→B1 ボタンを消して広く・S2 表は今のまま下半分）：
+   答えの画面だけ、GOT IT・FORGOT の大きなボタンを隠し、カードを画面の下（Undo などの行の上）まで伸ばして字と絵を入る限り大きく（倍率 --k は fitLand()）。
+   表（SHOW ANSWER・SHOW EXAMPLE のボタン・下半分を触る）は今のまま */
+@media (orientation: portrait) {
+  .app:has(.card.flip) .grow { display: none; }
+  .actions .row { display: none; }
+  .actions:has(.zhint) { position: static; border-top: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 14px;
+    padding-top: 0; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .actions .zhint { display: block; flex-basis: 100%; order: -1; text-align: center; font-size: 11px; letter-spacing: .14em; color: var(--mute); margin: 2px 0 0; }
+  .actions:has(.zhint) .usedex { flex-basis: 100%; order: -2; margin: 0; }
+  .actions:has(.zhint) .undo, .actions:has(.zhint) .skipl { margin-top: 0; }
+  .actions:has(.zhint) .undo button, .actions:has(.zhint) .skipl button { min-height: 40px; padding: 4px 8px; }
+  .card.flip { margin-bottom: 8px; padding: 18px 18px; }
+  /* 答えを上に寄せる（2026-12-20 本人「答えが上の方に来るようにしたい。スクロールしなくても見れるように」）：TODAYのカードの画面では、
+     見出し・タブを詰め、種類の切り替え（ALL・KYOYO・WORDS）と声のボタンを1行に並べる（幅が足りなければ2行）。答えの面の単語は少し小さめから */
+  .app:has(#card) .top { margin-bottom: 8px; }
+  .app:has(#card) .tabs { margin-bottom: 8px; } .app:has(#card) .tab { min-height: 38px; padding: 7px 6px; }
+  .kvrow { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; margin: -4px 0 8px; }
+  .kvrow .filters.kinds { margin: 0; gap: 2px; flex-wrap: nowrap; }
+  .kvrow .filters.kinds .filter { font-size: 12px; letter-spacing: .08em; padding: 6px 4px; min-height: 36px; white-space: nowrap; }
+  .kvrow .voices { margin: 0 0 0 auto; gap: 6px; }
+  .kvrow .vbtn { font-size: 10px; padding: 4px 7px; min-height: 30px; white-space: nowrap; }
+}
+@media (orientation: portrait) and (max-width: 440px) {
+  .kvrow .vbtn .vw { display: none; }   /* 狭い縦では「EN ON」「JA OFF」と短く＝切り替えと同じ1行に入れる */
+  .actions .zhint { letter-spacing: .04em; font-size: 10.5px; }   /* 案内を1行に */
+  .kvrow .filters.kinds .filter { letter-spacing: .04em; padding: 6px 3px; }
+  .card.flip .word { font-size: calc(var(--k, 1) * var(--kw, 1) * 36px); white-space: nowrap; overflow-wrap: normal; word-break: normal; }   /* 単語は途中で折らない（入らなければ単語だけ --kw で縮める） */
+  .card.flip.wrapw .word { white-space: normal; overflow-wrap: anywhere; }
+  .card.flip .ipa { font-size: calc(var(--k, 1) * 15px); margin-top: 4px; }
+  .card.flip .q { font-size: calc(var(--k, 1) * 19px); line-height: 1.65; }
+  .card.flip .a { font-size: calc(var(--k, 1) * 23px); }
+  .card.flip .en { font-size: calc(var(--k, 1) * 17px); }
+  .card.flip .note { font-size: calc(var(--k, 1) * 14px); line-height: 1.75; }
+  .card.flip .wmean { font-size: calc(var(--k, 1) * 21px); }
+  .card.flip .wja { font-size: calc(var(--k, 1) * 17px); }
+  .card.flip .wex { font-size: calc(var(--k, 1) * 18px); }
+  .card.flip .wexja { font-size: calc(var(--k, 1) * 13px); }
+  .card.flip .wgoro { font-size: calc(var(--k, 1) * 15px); }
+  .card.flip .tag { margin-bottom: 10px; }
+  .card.flip .ans-label { margin: 12px 0 6px; padding-top: 10px; }
+  .card.flip .item-acts, .card.flip .fix { display: inline-flex; flex-wrap: wrap; vertical-align: middle; gap: 6px; margin: 8px 6px 0 0; }   /* 読み上げ・印のボタンは小さく横に並べる＝字に高さを回す */
+  .card.flip .item-acts .btn, .card.flip .fix .btn { min-height: 36px; padding: 4px 9px; font-size: 10px; letter-spacing: .05em; }
+  .card.flip .fix { justify-content: flex-start; }
+  .actions:has(.zhint) .usedex .ja { display: none; }   /* 例文を見た語：日本語の説明は表の画面に出ているので、答えの画面では省いて答えに高さを回す（下の案内に KNEW IT・DIDN'T KNOW） */
+  .card.flip .ca .pic img { width: auto; max-width: 100%; height: calc(var(--k, 1) * var(--kp, 1) * 150px); aspect-ratio: auto 4 / 3; object-fit: contain; }   /* 絵の高さを先に決めておく＝読み込みの後で大きさが変わらない */
 }
 </style>
 </head>
@@ -1275,7 +1323,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (isWord(c)) return renderWord(cur);
     const top = '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + firstTag(c, cur) + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + timesTag(c) + '</div>' +
       '<div class="q">' + esc(c.q) + '</div>';
-    let h = header(cur.left) + kindBar() + voiceBar() + '<div class="card' + (shown ? ' flip' : '') + '" id="card">' + (shown ? '<div class="cq">' + top + lpic(c) + '</div><div class="ca">' : top);
+    let h = header(cur.left) + '<div class="kvrow">' + kindBar() + voiceBar() + '</div><div class="card' + (shown ? ' flip' : '') + '" id="card">' + (shown ? '<div class="cq">' + top + lpic(c) + '</div><div class="ca">' : top);
     if (!shown) {
       h += '<div class="hint">Say the answer in your head, then tap the lower half.</div></div>' +
         '<div class="grow"></div><div class="actions"><button class="btn show" data-act="show">SHOW ANSWER</button>' + undoLink() + skipLink() + '</div>';
@@ -1339,7 +1387,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const top = '<div class="tag"><span class="chip">WORD</span><span>BOOK ' + c.book + '</span>' + firstTag(c, cur) + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + timesTag(c) + '</div>' +
       '<div class="word">' + esc(c.word) + '</div>' + (c.ipa ? '<div class="ipa">/' + esc(c.ipa) + '/</div>' : '');
     // 答えの画面は 問い（cq）と答え（ca）に分けて包む＝横向きで左右に並べる（縦はそのまま上から下）
-    let h = header(cur.left) + kindBar() + voiceBar() + '<div class="card' + (shown ? ' flip' : '') + '" id="card">' + (shown ? '<div class="cq">' + top + lpic(c) + '</div><div class="ca">' : top);
+    let h = header(cur.left) + '<div class="kvrow">' + kindBar() + voiceBar() + '</div><div class="card' + (shown ? ' flip' : '') + '" id="card">' + (shown ? '<div class="cq">' + top + lpic(c) + '</div><div class="ca">' : top);
     if (!shown) {
       h += '<div>' + sayBtn('w:' + c.id, 'SAY IT') + '</div>' +
         (hinted ? '<div class="wex">' + esc(c.example) + '</div><div class="item-acts">' + sayBtn('e:' + c.id, 'EXAMPLE') + '</div>' +
@@ -1354,10 +1402,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
         // 左＝DIDN'T KNOW（例文で分かった・例文でも分からなかった＝FORGOTと同じ。2026-12-08 本人「例文見てもわからない時はneed itはそぐわない」→N2）／右＝KNEW IT（もともと分かっていた＝GOT ITと同じ）。触る場所の左右も同じ
         (hinted ? '<div class="usedex">Did you know it before the example?<span class="ja">分かっていなかった＝忘れた（' + (cur.practice ? '練習なので間隔は変わりません' : 'あとでもう一度出ます') + '）／もともと分かっていた＝覚えていた</span></div>' +
           '<div class="row"><button class="btn" data-act="ng"><span class="bmain">DIDN&rsquo;T KNOW</span><span class="bsub">&#10005; FORGOT</span></button>' +
-          '<button class="btn primary" data-act="ok">KNEW IT<span class="bsub">&#10003; GOT IT' + gotItTag(cur) + '</span></button></div>'
+          '<button class="btn primary" data-act="ok">KNEW IT<span class="bsub">&#10003; GOT IT' + gotItTag(cur) + '</span></button></div>' + '<div class="zhint">SWIPE UP: KNEW IT · SWIPE DOWN: DIDN&rsquo;T KNOW</div>'
         : '<div class="row">' +
         '<button class="btn" data-act="ng">FORGOT</button>' +
-        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>') + '<div class="zhint">SWIPE UP: GOT IT · SWIPE DOWN: FORGOT</div>' + undoLink() + skipLink() + '</div>';
+        '<button class="btn primary" data-act="ok">GOT IT' + gotItTag(cur) + '</button></div>' + '<div class="zhint">SWIPE UP: GOT IT · SWIPE DOWN: FORGOT</div>') + undoLink() + skipLink() + '</div>';
     }
     app.innerHTML = h;
     if (!shown && tapped && voice.en && spoken !== c.id + (cur.retry ? 'r' : '')) { spoken = c.id + (cur.retry ? 'r' : ''); speak(c.word); }   // 単語が出たら1回読む（最初の1枚は押してから＝ブラウザの決まり）
@@ -1371,7 +1419,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   let voice = { en: true, ja: false };
   try { const v = JSON.parse(localStorage.getItem(VOICE_STORE)); if (v) voice = { en: v.en !== false, ja: !!v.ja }; } catch (e) {}
   function voiceBar() {
-    return '<div class="voices">' + [['en', 'EN VOICE'], ['ja', 'JA VOICE']].map(f =>
+    return '<div class="voices">' + [['en', 'EN<span class="vw"> VOICE</span>'], ['ja', 'JA<span class="vw"> VOICE</span>']].map(f =>
       '<button class="vbtn' + (voice[f[0]] ? ' on' : '') + '" data-act="voice" data-v="' + f[0] + '">' + f[1] + ' <b>' + (voice[f[0]] ? 'ON' : 'OFF') + '</b></button>').join('') + '</div>';
   }
   function speak(text, lang) {
@@ -1457,20 +1505,22 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   // 80px以上ほぼ横に右へ・0.8秒以内。画面の左端24pxから始めた指は端末の「戻る」の操作なので見ない（アプリが閉じるのとぶつけない）。
   // 入力欄・音声の再生バーの上では動かない。取り消すものが無いときは何もしない。横に動かした指はタップ（答える）にならない
   let sw = null;
-  const swipeAnswerOn = () => isLand() && tab === 'today' && shown && !!document.getElementById('card');
-  window.lfNoPull = swipeAnswerOn;   // 横の答えの画面では「引っぱって更新」をしない（下にスワイプ＝FORGOT とぶつけない）
+  // 縦も同じ（2026-12-20 本人「見えるところが少ない。いつも上下で正解不正解にしたい」→B1 縦も GOT IT・FORGOT のボタンを消して上下のスワイプで答える）
+  const swipeAnswerOn = () => tab === 'today' && shown && !!document.getElementById('card');
+  window.lfNoPull = swipeAnswerOn;   // 答えの画面では「引っぱって更新」をしない（下にスワイプ＝FORGOT とぶつけない）
   addEventListener('touchstart', e => {
     const t = e.touches[0];
     sw = (tab === 'today' && e.touches.length === 1 && t.clientX > 24 && !(e.target.closest && e.target.closest('input,textarea,select,audio,[contenteditable]')))
-      ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+      ? { x: t.clientX, y: t.clientY, t: Date.now(), sy: window.scrollY } : null;
   }, { passive: true });
   addEventListener('touchend', e => {
     if (!sw) return;
-    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, quick = Date.now() - sw.t < 800;
+    const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y, quick = Date.now() - sw.t < 800, sy = sw.sy;
     sw = null;
-    // 横向きの答えの画面：上にスワイプで GOT IT・下にスワイプで FORGOT（2026-12-18 本人「スマホもタブレットも横のとき、上にスワイプでgot it 下にスワイプでforgot にして」）。
-    // 60px以上ほぼ縦に・0.8秒以内。動きは GOT IT／FORGOT のボタン（横では隠れている）を押したのと同じ
-    if (quick && swipeAnswerOn() && Math.abs(dy) >= 60 && Math.abs(dx) < Math.abs(dy) * 0.6) {
+    // 答えの画面：上にスワイプで GOT IT・下にスワイプで FORGOT（2026-12-18 本人「スマホもタブレットも横のとき、上にスワイプでgot it 下にスワイプでforgot にして」・2026-12-20から縦も）。
+    // 60px以上ほぼ縦に・0.8秒以内。動きは GOT IT／FORGOT のボタン（隠れている）を押したのと同じ
+    // 答えが長くて画面に入りきらないときは、まずスクロールで読める＝指で画面が動いた（スクロールした）ときは答えない。端まで来てからのスワイプで答える（2026-12-20）
+    if (quick && swipeAnswerOn() && Math.abs(dy) >= 60 && Math.abs(dx) < Math.abs(dy) * 0.6 && Math.abs(window.scrollY - sy) < 3) {
       const btn = app.querySelector('.actions [data-act="' + (dy < 0 ? 'ok' : 'ng') + '"]'); if (btn) btn.click();
       return;
     }
@@ -1495,8 +1545,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const card = document.getElementById('card'); if (!card || e.target.closest('.top,.tabs,.sample')) return null;
     if (!isLand() && e.clientY < card.getBoundingClientRect().top) return null;
     if (isLand()) return !shown ? 'show' : null;   // 横：表はどこを触っても答えを出す。答えは触っても何もしない（上下のスワイプで答える＝2026-12-18）
-    if (!shown) return e.clientY > window.innerHeight / 2 ? 'show' : null;
-    return e.clientX > window.innerWidth / 2 ? 'ok' : 'ng';
+    if (!shown) return e.clientY > window.innerHeight / 2 ? 'show' : null;   // 縦の表は今のまま下半分（2026-12-20 本人 S2）
+    return null;   // 縦の答えも触っても何もしない＝上下のスワイプで答える（2026-12-20 本人 B1。前は右半分で GOT IT・左半分で FORGOT）
   }
   // 横は画面いっぱい（2026-12-19 本人「画面いっぱい使って」）：カードが画面の下（Undo などの行の上）まで届くように伸ばし、
   // 字と絵の倍率 --k を 0.7〜3 の間で、カードが画面に収まる一番大きい値に決める（二分探し）。描き直し・向きや大きさの変化・絵の読み込みのたびに測り直す
@@ -1504,7 +1554,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const card = document.getElementById('card');
     if (!card) return;
     card.style.minHeight = '';
-    if (!isLand() || tab !== 'today') { card.style.removeProperty('--k'); return; }
+    if (tab !== 'today' || (!isLand() && !shown)) { card.style.removeProperty('--k'); return; }   // 縦は答えの画面だけ画面いっぱいにする（2026-12-20 本人 B1・表は今のまま）
     const act = app.querySelector('.actions');
     const avail = window.innerHeight - (card.getBoundingClientRect().top + window.scrollY) - (act ? act.offsetHeight : 0) - 10;
     card.classList.remove('wrapw');
@@ -1514,14 +1564,25 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const jaBreak = () => { if (!wm || !wj) return; card.classList.remove('jabr');
       const r = wj.getClientRects(), m = wm.getClientRects(); if (!r.length || !m.length) return;
       if (r.length > 1 || m.length > 1 || r[0].top > m[m.length - 1].bottom - 4) card.classList.add('jabr'); };
-    const fits = k => { card.style.setProperty('--k', k.toFixed(3)); jaBreak();
+    // 縦は長い単語だけを別に縮める（--kw）＝長い語に合わせて意味・訳語まで小さくしない（2026-12-20）
+    const wordFit = () => { if (isLand() || !words.length) return; card.style.removeProperty('--kw');
+      const w = words[0]; if (w.scrollWidth > w.clientWidth + 1) card.style.setProperty('--kw', (w.clientWidth / w.scrollWidth * 0.98).toFixed(3)); };
+    const fits = k => { card.style.setProperty('--k', k.toFixed(3)); wordFit(); jaBreak();
       return card.offsetHeight <= avail && card.scrollWidth <= card.clientWidth + 1 && words.every(w => w.scrollWidth <= w.clientWidth + 1); };
-    let lo = 0.7, hi = 3;
+    // 縦は長い答え（教養の解説）も入るように少し小さくまで下げる。大きくするのは1.3倍まで＝短い答えで字が大きくなりすぎて答えが下へ下がらないように（2026-12-20 本人「答えが上の方に来るようにしたい」）
+    let lo = isLand() ? 0.7 : 0.6, hi = isLand() ? 3 : 1.3;
     if (fits(hi)) lo = hi;
     else if (!fits(lo)) hi = lo;
     else for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; if (fits(m)) lo = m; else hi = m; }
     card.style.setProperty('--k', lo.toFixed(3));
     card.style.removeProperty('--kp');
+    // 縦は字を先に守る：字が普通の大きさ（--k＝1）より小さくなるなら、絵を半分まで小さくして字を大きくできないか探す（2026-12-20 B1。教養の解説が小さくなりすぎないように）
+    if (!isLand() && lo < 1 && card.querySelector('.lpic img')) {
+      const fk = k => { card.style.setProperty('--kp', '0.5'); return fits(k); };
+      let a = lo, z = 1;
+      if (fk(z)) a = z; else if (fk(a)) { for (let i = 0; i < 7; i++) { const m = (a + z) / 2; if (fk(m)) a = m; else z = m; } }
+      lo = a; card.style.setProperty('--k', lo.toFixed(3)); card.style.removeProperty('--kp');
+    }
     if (!fits(lo) && card.querySelector('.lpic img')) {   // 字を一番小さくしても入らなければ、絵だけさらに小さく（低い画面のスマホ用）
       let a = 0.3, z = 1;
       const fp = q => { card.style.setProperty('--kp', q.toFixed(3)); return fits(lo); };
