@@ -1325,7 +1325,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
       '<div class="q">' + esc(c.q) + '</div>';
     let h = header(cur.left) + '<div class="kvrow">' + kindBar() + voiceBar() + '</div><div class="card' + (shown ? ' flip' : '') + '" id="card">' + (shown ? '<div class="cq">' + top + lpic(c) + '</div><div class="ca">' : top);
     if (!shown) {
-      h += '<div class="hint">Say the answer in your head, then tap the lower half.</div></div>' +
+      h += '<div class="hint">Say the answer in your head, then tap the card.</div></div>' +
         '<div class="grow"></div><div class="actions"><button class="btn show" data-act="show">SHOW ANSWER</button>' + undoLink() + skipLink() + '</div>';
     } else {
       h += '<div class="ans-label">ANSWER</div><div><span class="a">' + esc(c.a) + '</span></div>' +
@@ -1391,8 +1391,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (!shown) {
       h += '<div>' + sayBtn('w:' + c.id, 'SAY IT') + '</div>' +
         (hinted ? '<div class="wex">' + esc(c.example) + '</div><div class="item-acts">' + sayBtn('e:' + c.id, 'EXAMPLE') + '</div>' +
-          '<div class="hint">Guess the meaning from the sentence, then tap the lower half.<span class="ja">答えの画面で「分かっていなかった（忘れた）」か「もともと分かっていた（覚えていた）」かを選びます</span></div></div>'
-        : '<div class="hint">What does it mean? Think, then tap the lower half.</div></div>') +
+          '<div class="hint">Guess the meaning from the sentence, then tap the card.<span class="ja">答えの画面で「分かっていなかった（忘れた）」か「もともと分かっていた（覚えていた）」かを選びます</span></div></div>'
+        : '<div class="hint">What does it mean? Think, then tap the card.</div></div>') +
         // 一番下の大きなボタン＝例文がまだなら SHOW EXAMPLE、出したら（例文の無い語も）SHOW ANSWER（2026-12-02 本人 L1）
         '<div class="grow"></div><div class="actions">' + (c.example && !hinted ? '<button class="btn show" data-act="hint">SHOW EXAMPLE</button>' : '<button class="btn show" data-act="show">SHOW ANSWER</button>') + undoLink() + skipLink() + '</div>';
     } else {
@@ -1545,7 +1545,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const card = document.getElementById('card'); if (!card || e.target.closest('.top,.tabs,.sample')) return null;
     if (!isLand() && e.clientY < card.getBoundingClientRect().top) return null;
     if (isLand()) return !shown ? 'show' : null;   // 横：表はどこを触っても答えを出す。答えは触っても何もしない（上下のスワイプで答える＝2026-12-18）
-    if (!shown) return e.clientY > window.innerHeight / 2 ? 'show' : null;   // 縦の表は今のまま下半分（2026-12-20 本人 S2）
+    if (!shown) return 'show';   // 縦の表はカードの上の端から下ならどこでも答えを出す（2026-12-21 本人「カードを裏返せるタッチの領域を広くしたい」。前は画面の下半分＝12-20 S2）
     return null;   // 縦の答えも触っても何もしない＝上下のスワイプで答える（2026-12-20 本人 B1。前は右半分で GOT IT・左半分で FORGOT）
   }
   // 横は画面いっぱい（2026-12-19 本人「画面いっぱい使って」）：カードが画面の下（Undo などの行の上）まで届くように伸ばし、
