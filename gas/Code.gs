@@ -1,6 +1,7 @@
 /** LEARN FOREVER（世界の教養のカードを覚えるアプリ・旧仮名RECALL）の受け口 v4（2026-11-29・英単語の絵 wordpic_*.json）
  *  アプリ→このGASへ POST（Content-Type: text/plain）で {action, key, ...} を送る。PRACTICE NOTE と同じ形。
  *  - data  ：Drive「ポッドキャスト/教養音声原稿」の kyoyo_cards_*.json をまとめて返す（絵・音声のURLつき）
+ *            ＋ カード1枚ごとの絵（cardpic_*.json＝[{id, img, credit}]。front＝表にも出す印を付けて返す・2026-12-23）
  *  - ep    ：その回の本文（kyoyo_episodes_*.json から1回分）
  *  - words ：英単語（同じフォルダの words_*.json。Ankiの 4000 Essential English Words から苦手な語の順に移す。本の文章なので公開リポジトリには置かない）
  *            ＋ 英単語の絵（wordpic_*.json＝[{id, img}]。毎週金曜の定期実行が「絵が欲しい」印の語に作って置く）
@@ -94,7 +95,10 @@ function dataAll_() {
   });
   const imgUrl = {}, audio = DriveApp.getFolderById(AUDIO_FOLDER_ID), cf = folder_();
   const list = Object.keys(cards).map(function (k) { return cards[k]; });
+  const own = cardPicUrls_(cf, list);
   list.forEach(function (c) {
+    const p = own[c.id];
+    if (p) { c.img = p.img; c.imgUrl = p.url; c.credit = p.credit || ''; c.front = true; return; }   // 1枚ごとの絵＝表にも裏にも出す
     if (c.img && !(c.img in imgUrl)) imgUrl[c.img] = fileUrl_(cf, c.img, 'img');
     c.imgUrl = c.img ? imgUrl[c.img] : '';
   });
@@ -110,6 +114,29 @@ function dataAll_() {
   const res = { ok: true, cards: list, eps: epList, at: new Date().toISOString(), wordsAt: wordsStamp_() };
   try { cache.put('data', JSON.stringify(res), 600); } catch (e) {}   // 10分は同じ答えを返す（大きすぎるときは入れない）
   return res;
+}
+
+// 教養のカード1枚ごとの絵（2026-12-23 本人「英単語以外はカードの表に絵、写真を…一枚ずつ内容にあった内容の」）。
+// 絵の名前は日付つきで使い回さない（作り直しは別の名前）ので、ファイルIDをスクリプトプロパティに覚えておき、次からDriveを探さない。
+// 初めての絵を探すのは1回20秒まで（残りは次に開いたとき。それまでは回の絵を裏にだけ出す）
+function cardPicUrls_(cf, list) {
+  const pic = {}, out = {}, fresh = {};
+  jsonFiles_('cardpic_').forEach(function (f) {
+    JSON.parse(f.getBlob().getDataAsString('UTF-8')).forEach(function (p) { if (p && p.id && p.img) pic[p.id] = p; });
+  });
+  const props = PropertiesService.getScriptProperties(), known = props.getProperties(), t0 = Date.now();
+  list.forEach(function (c) {
+    const p = pic[c.id];
+    if (!p) return;
+    const k = 'img:' + p.img;
+    if (!known[k] && Date.now() - t0 < 20000) {
+      const m = /[?&]id=([^&]+)/.exec(fileUrl_(cf, p.img, 'img'));
+      if (m) known[k] = fresh[k] = m[1];
+    }
+    if (known[k]) out[c.id] = { img: p.img, credit: p.credit, url: 'https://drive.google.com/thumbnail?id=' + known[k] + '&sz=w960' };
+  });
+  if (Object.keys(fresh).length) props.setProperties(fresh);   // 足すだけ（ほかのプロパティは消えない）
+  return out;
 }
 
 // 英単語のファイルが変わったかの印（アプリは印が変わったときだけ words を取り直す）

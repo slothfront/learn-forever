@@ -2,14 +2,14 @@
  * - アプリの本体（index.html・config.js・ts-fsrs・アイコン）は端末に取っておく。
  *   index.html と config.js は「ネットが先・だめなら取っておいた分」＝更新はつながったときにすぐ届く
  * - 字体（Google Fonts）は一度取れたら取っておいた分を使う
- * - 絵（Drive の縮小版）は一度見たものを取っておく（多くて 80 枚・古いものから捨てる）。
+ * - 絵（Drive の縮小版）は一度見たものを取っておく（多くて 250 枚・古いものから捨てる）。
  *   アプリが「今日のカードの絵」を先に知らせてくるので、つながっているうちに取っておける
  * - GAS への送受信（POST）・音声はさわらない（記録はアプリが端末に持ち、つながったら送る） */
-const VER = 'lf-v5';   // 本体・アイコンを変えたら上げる（端末に取っておいた古い分を入れ替えるため）
+const VER = 'lf-v6';   // 本体・アイコンを変えたら上げる（端末に取っておいた古い分を入れ替えるため）
 const SHELL = 'shell-' + VER, FONTS = 'fonts-v1', IMGS = 'imgs-v1';
 const SHELL_FILES = ['./', './index.html', './config.js', './ts-fsrs-5.4.2.umd.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/apple-touch-icon.png', './icons/favicon-32.png'];
-const IMG_MAX = 80;
+const IMG_MAX = 250;   // 教養のカードも1枚ずつ絵が付くので 80→250（2026-12-23）
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
@@ -40,7 +40,7 @@ async function keepImg(urlStr) {
 self.addEventListener('message', e => {
   const d = e.data || {};
   if (d.type === 'prefetch' && Array.isArray(d.urls)) {
-    e.waitUntil(d.urls.slice(0, 40).reduce((p, u) => p.then(() => keepImg(u)), Promise.resolve()));
+    e.waitUntil(d.urls.slice(0, 100).reduce((p, u) => p.then(() => keepImg(u)), Promise.resolve()));
   }
 });
 

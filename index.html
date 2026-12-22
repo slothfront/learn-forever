@@ -70,6 +70,10 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
 .zhint { display: none; }
 .kvrow { display: contents; }   /* 種類の切り替えと声のボタンの入れ物（縦だけ1行に並べる＝下の @media (orientation: portrait)） */
 .lpic { display: none; }
+/* 教養のカードの表の絵（2026-12-23 本人「英単語以外はカードの表に絵、写真を載せる…一枚ずつ内容にあった内容の」→B2 裏も同じ絵）。1枚ごとの絵があるカード（c.front）だけ */
+.fpic .pic { margin-top: 14px; }
+.fpic .pic img { width: auto; max-width: 100%; height: auto; max-height: max(120px, min(40vh, calc(100vh - 560px))); margin: 0 auto; }   /* 問いと SHOW ANSWER が1画面に入る高さまで */
+@media (orientation: portrait) and (min-width: 441px) { .card.flip .ca .pic img { width: auto; max-width: 100%; max-height: 38vh; } }   /* 縦長の写真（人物・像）が画面からはみ出さないように */
 /* 横向き（2026-12-17 本人「横向けたら全画面モードにして。正解不正解は上と下のタッチで分ける」）：答えは上にスワイプで GOT IT・下にスワイプで FORGOT（2026-12-18〜）*/
 @media (orientation: landscape) {
   .zhint { display: block; text-align: center; font-size: 11px; letter-spacing: .14em; color: var(--mute); margin-top: 8px; }
@@ -335,6 +339,9 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   .actions .btn.show[data-act=hint] { width: auto; flex: 0 1 auto; padding: 6px 22px; }   /* 例文の札は Undo などと同じ行に置いて、カードに高さを回す */
   .card .q { font-size: calc(var(--k, 1) * 19px); }
   .card .hint { font-size: calc(var(--k, 1) * 13px); }
+  .card.fp { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(52%); column-gap: 24px; align-items: start; }   /* 表：左に問い・右に絵 */
+  .card.fp .fpic .pic { margin-top: 0; }
+  .card.fp .fpic .pic img { height: calc(var(--k, 1) * 150px); max-height: none; object-fit: contain; aspect-ratio: auto 4 / 3; }   /* 高さを先に決めておく＝読み込みの後で大きさが変わらない */
   .card .word { font-size: calc(var(--k, 1) * 46px); }
   .card .ipa { font-size: calc(var(--k, 1) * 16px); }
   .card .wex, .card.flip .wex { font-size: calc(var(--k, 1) * 17px); }
@@ -1346,7 +1353,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     if (isWord(c)) return renderWord(cur);
     const top = '<div class="tag"><span class="chip">' + esc(fieldOf(c)) + '</span>' + (c.ep ? '<span>EP. ' + c.ep + '</span>' : '') + firstTag(c, cur) + (cur.retry ? '<span class="again">AGAIN</span>' : '') + moreTag(cur) + timesTag(c) + '</div>' +
       '<div class="q">' + esc(c.q) + '</div>';
-    let h = header(cur.left) + '<div class="kvrow">' + kindBar() + voiceBar() + '</div><div class="card' + (shown ? ' flip' : '') + '" id="card">' + (shown ? '<div class="cq">' + top + lpic(c) + '</div><div class="ca">' : top);
+    let h = header(cur.left) + '<div class="kvrow">' + kindBar() + voiceBar() + '</div><div class="card' + (shown ? ' flip' : c.front && c.img ? ' fp' : '') + '" id="card">' + (shown ? '<div class="cq">' + top + lpic(c) + '</div><div class="ca">' : c.front && c.img ? '<div class="fq">' + top + '</div>' + fpic(c) : top);
     if (!shown) {
       h += '<div class="hint">Say the answer in your head, then tap the card.</div></div>' +
         '<div class="grow"></div><div class="actions"><button class="btn show" data-act="show">SHOW ANSWER</button>' + undoLink() + skipLink() + '</div>';
@@ -1376,6 +1383,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   }
   // 横向きの答えで問いの下に出す絵（縦では隠す・同じ絵なので読み込みは1回）
   function lpic(c) { return c.img || c.imgUrl ? '<div class="lpic">' + picHtml(c.img, c.credit, c.imgUrl) + '</div>' : ''; }
+  // 表の絵。出どころは裏にだけ書く（作品名・人名が答えの手がかりになるため）
+  function fpic(c) { return '<div class="fpic">' + picHtml(c.img, '', c.imgUrl) + '</div>'; }
   // 訳語は「・」「、」などの区切りでだけ折り返す（言葉の途中で折らない＝2026-12-19 本人「縦画面でも日本語の意味を改行して」）
   function jaWrap(t) { return esc(t).replace(/([・、，,；;／\/])/g, '$1<wbr>'); }
   function wordBack(c) {
