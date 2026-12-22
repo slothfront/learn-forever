@@ -106,7 +106,7 @@ body { font-family: 'Shippori Mincho', 'Noto Serif JP', 'Hiragino Mincho ProN', 
   .card.flip .item-acts .btn, .card.flip .fix .btn { min-height: 32px; padding: 3px 8px; font-size: 10px; letter-spacing: .06em; }
   .card.flip .item-acts, .card.flip .fix { gap: 6px; margin: 6px 6px 0 0; }
   .card.flip .wex { padding-left: 10px; }
-  .card.flip .wmean, .card.flip .wja { display: inline; } .card.flip .wja { margin-left: 12px; }   /* 意味と訳語を1行に */
+  .card.flip .wja { margin-top: 4px; }   /* 訳語は必ず意味（英）の次の行に（2026-12-23 本人「日本語の意味は必ず改行して2行目に」。前は1行に入れば同じ行） */
   .card.flip .wgoro { font-size: 14px; line-height: 1.5; margin-top: 6px; padding: 4px 10px; } .card.flip .wgoro .glbl { display: inline; margin-right: 8px; font-size: 11px; }
   .card.flip .wexja { font-size: 13px; margin-top: 2px; } .card.flip .en { font-size: 16px; margin-top: 4px; }
   .card.flip .ans-label { display: none; }   /* 横では MEANING・ANSWER の見出しを省く（左右で分かれているので） */
@@ -331,7 +331,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
   .app { max-width: none; }
   .app:has(#card) .grow { display: none; }
   .card:not(.flip) .hint { display: none; }
-  .card.flip.jabr .wja { display: block; margin-left: 0; margin-top: 4px; }   /* 意味（英）と訳語が1行に入らないときは訳語を次の行へ（2026-12-19 本人「この場合日本語の意味は改行したい」） */   /* 「下半分を触って」の案内は横では合わない（どこを触っても答えが出る）ので省く */
+  /* 「下半分を触って」の案内は横では合わない（どこを触っても答えが出る）ので省く */
   .actions .btn.show[data-act=hint] { width: auto; flex: 0 1 auto; padding: 6px 22px; }   /* 例文の札は Undo などと同じ行に置いて、カードに高さを回す */
   .card .q { font-size: calc(var(--k, 1) * 19px); }
   .card .hint { font-size: calc(var(--k, 1) * 13px); }
@@ -1582,15 +1582,10 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
     const avail = window.innerHeight - (card.getBoundingClientRect().top + window.scrollY) - (act ? act.offsetHeight : 0) - 10;
     card.classList.remove('wrapw');
     const words = [...card.querySelectorAll('.word')];
-    const wm = card.querySelector('.wmean'), wj = card.querySelector('.wja');
-    // 訳語が意味（英）の行からはみ出して折り返す・次の行へ落ちるなら、訳語を丸ごと次の行に置く
-    const jaBreak = () => { if (!wm || !wj) return; card.classList.remove('jabr');
-      const r = wj.getClientRects(), m = wm.getClientRects(); if (!r.length || !m.length) return;
-      if (r.length > 1 || m.length > 1 || r[0].top > m[m.length - 1].bottom - 4) card.classList.add('jabr'); };
     // 縦は長い単語だけを別に縮める（--kw）＝長い語に合わせて意味・訳語まで小さくしない（2026-12-20）
     const wordFit = () => { if (isLand() || !words.length) return; card.style.removeProperty('--kw');
       const w = words[0]; if (w.scrollWidth > w.clientWidth + 1) card.style.setProperty('--kw', (w.clientWidth / w.scrollWidth * 0.98).toFixed(3)); };
-    const fits = k => { card.style.setProperty('--k', k.toFixed(3)); wordFit(); jaBreak();
+    const fits = k => { card.style.setProperty('--k', k.toFixed(3)); wordFit();
       return card.offsetHeight <= avail && card.scrollWidth <= card.clientWidth + 1 && words.every(w => w.scrollWidth <= w.clientWidth + 1); };
     // 縦は長い答え（教養の解説）も入るように少し小さくまで下げる。大きくするのは1.3倍まで＝短い答えで字が大きくなりすぎて答えが下へ下がらないように（2026-12-20 本人「答えが上の方に来るようにしたい」）
     let lo = isLand() ? 0.7 : 0.6, hi = isLand() ? 3 : 1.3;
