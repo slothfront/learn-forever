@@ -551,7 +551,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     // 古い形（1〜2段目の見本）を直す：flags は {on,t}、mine は id→カード
     Object.keys(s.flags || {}).forEach(id => { if (s.flags[id] === true) s.flags[id] = { on: true, t: 0 }; });
     if (Array.isArray(s.mine)) { const m = {}; s.mine.forEach(c => { m[c.id] = Object.assign({ t: 0 }, c); }); s.mine = m; }
-    s.mine = s.mine || {}; s.minedel = s.minedel || {}; s.flags = s.flags || {}; s.skip = s.skip || {}; s.goro = s.goro || {};
+    s.mine = s.mine || {}; s.minedel = s.minedel || {}; s.flags = s.flags || {}; s.skip = s.skip || {}; s.goro = s.goro || {}; s.undone = s.undone || {};
     return s;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -581,7 +581,24 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
   // ---- 今日の分 ----
   function ensureDay() {
     const t = today();
-    if (!S.day || S.day.date !== t) { S.day = { date: t, ok: 0, ng: 0, first: 0, wfirst: 0, again: [], retry: {} }; S.undo = null; kind = 'all'; more = null; save(); }
+    if (!S.day || S.day.date !== t) { S.day = { date: t, ok: 0, ng: 0, first: 0, wfirst: 0, again: [] }; S.undo = null; kind = 'all'; more = null; save(); }
+    countDay();
+  }
+  // 今日の進み具合（GOT IT・FORGOT の数・1日の上限・出し直しの列）は、端末ごとに数えず記録（S.log）から作る。
+  // 2026-12-26 本人「数と出し直しの両方を全端末でそろえて」。記録は全端末で合わさるので、どの端末で開いても同じ数・同じ残りになる
+  function countDay() {
+    const t = today(), from = new Date(endOf(t).getTime() + 1000); from.setDate(from.getDate() - 1);
+    const a = from.toISOString(), last = {}, ng = {}; let again = [];
+    S.log.forEach(l => {
+      if (l.t < a || dayOf(l.t) !== t) return;
+      if (!l.ok) ng[l.id] = (ng[l.id] || 0) + 1;
+      if (l.p) return;                       // MOREの練習は数にも出し直しにも入れない
+      if (!l.retry) last[l.id] = l.ok;       // 2台で同じカードに答えたときは後の答え1つだけを数える
+      again = again.filter(id => id !== l.id);
+      if (!l.ok && ng[l.id] < MAX_RETRY) again.push(l.id);
+    });
+    const d = S.day; d.ok = d.ng = d.first = d.wfirst = 0; d.again = again; delete d.retry;
+    Object.keys(last).forEach(id => { if (last[id]) d.ok++; else d.ng++; if (/^w-/.test(id)) d.wfirst++; else if (!/^ad-/.test(id)) d.first++; });   // AUTODIDACTは教養の20枚に数えない（N1）
   }
   function dueOn(dayStr, kind) {  // その日に出るカード（新しいカード＋期日が来たカード）。kind：'k'＝教養と自分のカード／'w'＝英単語／'a'＝AUTODIDACT／なし＝全部
     const end = endOf(dayStr), n = now();
@@ -716,8 +733,9 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     return null;
   }
   function practiceAnswer(card, ok) {
-    S.undo = { id: card.id, prev: S.cards[card.id] || null, day: JSON.parse(JSON.stringify(S.day)), logLen: S.log.length, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null, goro: S.goro[card.id] ? Object.assign({}, S.goro[card.id]) : null };
+    S.undo = { id: card.id, prev: S.cards[card.id] || null, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null, goro: S.goro[card.id] ? Object.assign({}, S.goro[card.id]) : null };
     S.log.push({ id: card.id, t: now().toISOString(), ok: ok ? 1 : 0, retry: 1, p: 1 });
+    S.undo.key = logKey(S.log[S.log.length - 1]);
     save(); queuePush();
   }
   function renderMoreEnd() {   // 10枚やった／もう出すカードが無い
@@ -764,7 +782,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
   function gotItTag(cur) { const d = gotItDays(cur); return d ? '<span class="ivl">' + daysJa(d) + '</span>' : ''; }
   function answer(card, ok, retry, hard, ex) {
     const n = now();
-    S.undo = { id: card.id, prev: S.cards[card.id] || null, day: JSON.parse(JSON.stringify(S.day)), logLen: S.log.length, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null, goro: S.goro[card.id] ? Object.assign({}, S.goro[card.id]) : null };
+    S.undo = { id: card.id, prev: S.cards[card.id] || null, flag: S.flags[card.id] ? Object.assign({}, S.flags[card.id]) : null, goro: S.goro[card.id] ? Object.assign({}, S.goro[card.id]) : null };
     if (!retry) {
       const before = S.cards[card.id] ? revive(S.cards[card.id]) : F.createEmptyCard(n);
       const pre = ok && !hard && preview && preview.id === card.id && preview.reps === (S.cards[card.id] ? (S.cards[card.id].reps || 0) : -1) && preview.day === today() ? preview.res : null;
@@ -773,21 +791,19 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
       const intro = S.cards[card.id] && S.cards[card.id].intro;
       S.cards[card.id] = res.card;
       if (intro) S.cards[card.id].intro = intro;   // 入れた日を残す（その日に入れた数を数えるため）
-      if (isWord(card)) S.day.wfirst = (S.day.wfirst || 0) + 1; else if (!isAd(card)) S.day.first++;   // AUTODIDACTは教養の20枚に数えない（N1）
       const lg = { id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, s: +res.card.stability.toFixed(2), d: +res.card.difficulty.toFixed(2), days: res.card.scheduled_days };
       if (ok && hard) lg.h = 1;
       if (ex) lg.x = 1;
       S.log.push(lg);
-      if (ok) S.day.ok++; else { S.day.ng++; S.day.retry[card.id] = 0; if (ngToday(card.id) < MAX_RETRY) S.day.again.push(card.id); }
       if (!ok && !isFlag(card.id) && S.log.filter(l => l.id === card.id && !l.ok && !l.retry).length >= LEECH) setFlag(card.id, true);
       if (!ok && goroDue(card)) setGoro(card.id, true);   // 絵でも覚えられない語＝最終手段のゴロ（G1）
     } else {
       S.log.push(Object.assign({ id: card.id, t: n.toISOString(), ok: ok ? 1 : 0, retry: 1 }, ex ? { x: 1 } : {}));
-      const ai = S.day.again.indexOf(card.id); if (ai >= 0) S.day.again.splice(ai, 1);
-      if (!ok) { S.day.retry[card.id] = (S.day.retry[card.id] || 0) + 1; if (ngToday(card.id) < MAX_RETRY) S.day.again.push(card.id); }
     }
-    save(); queuePush();
+    S.undo.key = logKey(S.log[S.log.length - 1]);
+    countDay(); save(); queuePush();
   }
+  function logKey(l) { return l.id + '|' + l.t + '|' + (l.retry ? 1 : 0); }
   // 今日そのカードを忘れた回数（最初の答え・出し直し・MOREの練習を全部数える）
   function ngTodayAll() { const t = today(), o = {}; S.log.forEach(l => { if (!l.ok && dayOf(l.t) === t) o[l.id] = (o[l.id] || 0) + 1; }); return o; }
   function ngToday(id) { return ngTodayAll()[id] || 0; }
@@ -796,10 +812,12 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     pin = null;   // 戻したカードを出す
     if (u.skip) { if (u.was) S.skip[u.id] = u.was; else delete S.skip[u.id]; S.undo = u.before || null; save(); queuePush(); return; }
     if (u.prev) S.cards[u.id] = u.prev; else delete S.cards[u.id];
-    S.day = u.day; S.log.length = u.logLen;
+    // 取り消した答えは undone に残す。前は記録から消すだけで、もう送ったあとだと同期で戻ってきた（2026-12-26）
+    if (u.key) { S.log = S.log.filter(l => logKey(l) !== u.key); S.undone[u.key] = Date.now(); }
+    else if (u.logLen != null) S.log.length = Math.min(S.log.length, u.logLen);   // 前の版で答えた分
     if (u.flag) S.flags[u.id] = u.flag; else delete S.flags[u.id];
     if ('goro' in u) { if (u.goro) S.goro[u.id] = u.goro; else delete S.goro[u.id]; }
-    S.undo = null; save(); queuePush();
+    S.undo = null; countDay(); save(); queuePush();
   }
 
   // ---- GASとの通信（③）----
@@ -818,14 +836,20 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     if (sync.err) return 'Not saved yet (' + sync.err + ').';
     return sync.at ? 'Saved to Google · ' + en(ymd(sync.at)) + ' ' + String(sync.at.getHours()).padStart(2, '0') + ':' + String(sync.at.getMinutes()).padStart(2, '0') : 'Not saved yet.';
   }
-  function share() { return { cards: S.cards, log: S.log, flags: S.flags, mine: S.mine, minedel: S.minedel, skip: S.skip, goro: S.goro }; }
+  function share() { return { cards: S.cards, log: S.log, flags: S.flags, mine: S.mine, minedel: S.minedel, skip: S.skip, goro: S.goro, undone: S.undone }; }
   // 記録を合わせる（GASの mergeState_ と同じ決まり）
   function mergeState(a, b) {
     a = a || {}; b = b || {};
-    const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {} };
-    [a.cards || {}, b.cards || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id], y = out.cards[id]; if (!y || String(x.last_review || '') > String(y.last_review || '')) out.cards[id] = x; }));
+    const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {}, undone: {} };
+    [a.undone || {}, b.undone || {}].forEach(m => Object.keys(m).forEach(k => { out.undone[k] = Math.max(out.undone[k] || 0, m[k]); }));
+    const lr = x => x.last_review ? new Date(x.last_review).toISOString() : '';   // 答えた直後は Date のまま入っているので形をそろえて比べる
+    [a.cards || {}, b.cards || {}].forEach(m => Object.keys(m).forEach(id => {
+      const x = m[id], y = out.cards[id];
+      if (out.undone[id + '|' + lr(x) + '|0']) return;   // 取り消した答えの結果は使わない
+      if (!y || lr(x) > lr(y)) out.cards[id] = x;
+    }));
     const seen = {};
-    (a.log || []).concat(b.log || []).forEach(l => { const k = l.id + '|' + l.t + '|' + (l.retry ? 1 : 0); if (!seen[k]) { seen[k] = 1; out.log.push(l); } });
+    (a.log || []).concat(b.log || []).forEach(l => { const k = logKey(l); if (!seen[k] && !out.undone[k]) { seen[k] = 1; out.log.push(l); } });
     out.log.sort((x, y) => (x.t < y.t ? -1 : x.t > y.t ? 1 : 0));
     [a.flags || {}, b.flags || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id]; if (!out.flags[id] || x.t > out.flags[id].t) out.flags[id] = x; }));
     [a.skip || {}, b.skip || {}].forEach(m => Object.keys(m).forEach(id => { const x = m[id]; if (!out.skip[id] || x.t > out.skip[id].t) out.skip[id] = x; }));
@@ -835,18 +859,19 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     Object.keys(out.minedel).forEach(id => { delete out.cards[id]; delete out.flags[id]; delete out.skip[id]; });
     return out;
   }
-  function adopt(m) {   // 合わせた結果を手元に入れる（今日の進み具合・戻すは手元だけのもの）
-    S.cards = m.cards; S.log = m.log; S.flags = m.flags; S.mine = m.mine; S.minedel = m.minedel; S.skip = m.skip || {}; S.goro = m.goro || {}; save();
+  function adopt(m) {   // 合わせた結果を手元に入れる（戻すは手元だけのもの。今日の進み具合は記録から数え直す）
+    S.cards = m.cards; S.log = m.log; S.flags = m.flags; S.mine = m.mine; S.minedel = m.minedel; S.skip = m.skip || {}; S.goro = m.goro || {}; S.undone = m.undone || {}; ensureDay(); save();
   }
   function queuePush() { if (SAMPLE) return; clearTimeout(pushTimer); pushTimer = setTimeout(push, 2500); }
   function push() {
     if (SAMPLE || !getKey()) return Promise.resolve();
     clearTimeout(pushTimer); sync.busy = true; sync.err = '';
     if (tab === 'log') render();
+    const sig = () => S.day ? [S.day.ok, S.day.ng, S.day.again.length].join() : '', was = sig();
     return api('push', { state: share() }).then(r => {
       sync.busy = false;
       if (r.ok) { adopt(mergeState(share(), r.state)); sync.at = new Date(); } else sync.err = r.error || 'error';
-    }).catch(() => { sync.busy = false; sync.err = 'offline'; }).then(() => { if (tab === 'log' || tab === 'cards') render(); });
+    }).catch(() => { sync.busy = false; sync.err = 'offline'; }).then(() => { if (tab === 'log' || tab === 'cards' || (tab === 'today' && !shown && sig() !== was)) render(); });
   }
   function refreshData() {
     return api('data', { ad: 1 }).then(r => {   // ad:1＝AUTODIDACTのカードを分かるアプリ（古いアプリには渡さない）
@@ -888,6 +913,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
   let hiddenAt = 0;   // 30分はなれて戻ったら、切り替えを ALL に戻す
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 30000 && !SAMPLE && getKey()) push();   // 別の端末で答えた分を受け取る（開いたままのアプリに戻ったとき・2026-12-26）
     if (hiddenAt && Date.now() - hiddenAt > 30 * 60000 && kind !== 'all') { kind = 'all'; if (tab === 'today' && !shown) render(); }
   });
   window.addEventListener('online', () => { if (!SAMPLE && getKey()) push(); });   // 電波が戻ったら、たまった記録をすぐ送る（⑤）

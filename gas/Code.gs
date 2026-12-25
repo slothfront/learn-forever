@@ -1,4 +1,4 @@
-/** LEARN FOREVER（世界の教養のカードを覚えるアプリ・旧仮名RECALL）の受け口 v5（2026-12-23・AUTODIDACTの4択と語彙 adcards_*.json）／v4（2026-11-29・英単語の絵 wordpic_*.json）
+/** LEARN FOREVER（世界の教養のカードを覚えるアプリ・旧仮名RECALL）の受け口 v6（2026-12-26・取り消した答え undone）／v5（2026-12-23・AUTODIDACTの4択と語彙 adcards_*.json）／v4（2026-11-29・英単語の絵 wordpic_*.json）
  *  アプリ→このGASへ POST（Content-Type: text/plain）で {action, key, ...} を送る。PRACTICE NOTE と同じ形。
  *  - data  ：Drive「ポッドキャスト/教養音声原稿」の kyoyo_cards_*.json をまとめて返す（絵・音声のURLつき）
  *            ＋ カード1枚ごとの絵（cardpic_*.json＝[{id, img, credit}]。front＝表にも出す印を付けて返す・2026-12-23）
@@ -217,17 +217,22 @@ function episode_(n) {
 // goro＝「ゴロが欲しい」英単語（2026-12-09）。flags と同じく時刻の新しい方
 function mergeState_(a, b) {
   a = a || {}; b = b || {};
-  const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {} };
+  const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {}, undone: {} };
+  // undone＝Undo で取り消した答え（id|時刻|出し直しか）。記録にもカードの覚え具合にも戻さない（2026-12-26）
+  [a.undone || {}, b.undone || {}].forEach(function (m) {
+    Object.keys(m).forEach(function (k) { out.undone[k] = Math.max(out.undone[k] || 0, m[k]); });
+  });
   [a.cards || {}, b.cards || {}].forEach(function (m) {
     Object.keys(m).forEach(function (id) {
       const x = m[id], y = out.cards[id];
+      if (out.undone[id + '|' + (x.last_review || '') + '|0']) return;
       if (!y || String(x.last_review || '') > String(y.last_review || '')) out.cards[id] = x;
     });
   });
   const seen = {};
   (a.log || []).concat(b.log || []).forEach(function (l) {
     const k = l.id + '|' + l.t + '|' + (l.retry ? 1 : 0);
-    if (!seen[k]) { seen[k] = 1; out.log.push(l); }
+    if (!seen[k] && !out.undone[k]) { seen[k] = 1; out.log.push(l); }
   });
   out.log.sort(function (x, y) { return x.t < y.t ? -1 : x.t > y.t ? 1 : 0; });
   [a.flags || {}, b.flags || {}].forEach(function (m) {
