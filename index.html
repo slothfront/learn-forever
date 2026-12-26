@@ -264,6 +264,8 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .wexja { display: block; font-family: 'Shippori Mincho', serif; font-style: normal; font-size: 14px; line-height: 1.6; color: var(--mute); margin-top: 6px; }   /* 例文の日本語訳（2026-12-02 本人「例文の日本語訳も見たい」）。答えの画面とCARDSだけ＝表の SHOW EXAMPLE では出さない（意味が分かってしまうため） */
 .morebox { margin-top: 22px; border-top: 1px solid var(--ink); padding-top: 4px; }
 .morebtns { display: flex; gap: 10px; margin-top: 8px; } .morebtns .btn { flex: 1; }
+.go .heardno { width: 100%; margin-top: 10px; }
+.heardrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; font-size: 15px; }
 .morenote { font-size: 13px; color: var(--mute); line-height: 1.6; margin-top: 10px; }
 .moremode { margin-top: 14px; } .moremode + .moremode { border-top: 1px dashed var(--mute); padding-top: 12px; }
 .morehead { font-weight: 800; font-size: 14px; letter-spacing: .2em; } .morehead .ja { display: inline; margin-left: 10px; letter-spacing: .04em; font-size: 12px; font-weight: 700; color: var(--mute); }
@@ -547,11 +549,11 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
   function load() {
     let s = null;
     try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    if (!s || !s.cards) s = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {}, day: null, undo: null, sim: 0 };
+    if (!s || !s.cards) s = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {}, heard: {}, day: null, undo: null, sim: 0 };
     // 古い形（1〜2段目の見本）を直す：flags は {on,t}、mine は id→カード
     Object.keys(s.flags || {}).forEach(id => { if (s.flags[id] === true) s.flags[id] = { on: true, t: 0 }; });
     if (Array.isArray(s.mine)) { const m = {}; s.mine.forEach(c => { m[c.id] = Object.assign({ t: 0 }, c); }); s.mine = m; }
-    s.mine = s.mine || {}; s.minedel = s.minedel || {}; s.flags = s.flags || {}; s.skip = s.skip || {}; s.goro = s.goro || {}; s.undone = s.undone || {};
+    s.mine = s.mine || {}; s.minedel = s.minedel || {}; s.flags = s.flags || {}; s.skip = s.skip || {}; s.goro = s.goro || {}; s.undone = s.undone || {}; s.heard = s.heard || {};
     return s;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -600,10 +602,30 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     const d = S.day; d.ok = d.ng = d.first = d.wfirst = 0; d.again = again; delete d.retry;
     Object.keys(last).forEach(id => { if (last[id]) d.ok++; else d.ng++; if (/^w-/.test(id)) d.wfirst++; else if (!/^ad-/.test(id)) d.first++; });   // AUTODIDACTは教養の20枚に数えない（N1）
   }
+  // 教養の配信を聞いたか（2026-12-26 本人「教養のポッドキャスト聞けてない可能性を考慮してなかった」→「その日の初めに昨日の配信を聞いたか確認。
+  // 聞いてなければスキップ。翌日は2つ分けて聞く」）。HEARD_FROM 以降に配信した回は、聞いたと答えるまで新しいカードを出さない。
+  // まだの回は毎日その日の最初に1回ずつ聞く（期限なし）。heard＝{ 回: {on, t, day} }（on:false は「その日はまだ」）。2台は時刻の新しい方
+  const HEARD_FROM = '2026-12-25';
+  function startedEps() { const o = {}; Object.keys(S.cards).forEach(id => { const m = /^kyoyo-(\d+)-/.exec(id); if (m) o[m[1]] = 1; }); return o; }
+  function isHeard(ep) { const h = S.heard && S.heard[ep]; return !!(h && h.on); }
+  function heldEps() {   // 聞いたと答えていない回（新しいカードを出さない）。もう答えたカードがある回は聞いた扱い
+    const st = startedEps(), o = {};
+    EPS.forEach(e => { if (e.date >= HEARD_FROM && !st[e.ep] && !isHeard(e.ep)) o[e.ep] = 1; });
+    return o;
+  }
+  function askEps() {    // 今日これから聞く回（配信の次の日から・今日「まだ」と答えた回は明日また）。古い回から1つずつ
+    const t = today(), held = heldEps();
+    return EPS.filter(e => held[e.ep] && e.date < t && !(S.heard[e.ep] && S.heard[e.ep].day === t) &&
+      BASE.some(c => /^kyoyo-/.test(c.id) && c.ep === e.ep && !isSkip(c.id))).sort((a, b) => a.ep - b.ep);
+  }
+  function skippedEps() { const t = today(), held = heldEps(); return EPS.filter(e => held[e.ep] && e.date < t && S.heard[e.ep] && S.heard[e.ep].day === t).sort((a, b) => a.ep - b.ep); }
+  function setHeard(ep, on) { S.heard[ep] = { on: !!on, t: Date.now(), day: today() }; pin = null; save(); queuePush(); }
+  function epName(e) { return e.title.replace(/^第\d+回\s*/, '').replace(/（[^）]*）$/, ''); }
   function dueOn(dayStr, kind) {  // その日に出るカード（新しいカード＋期日が来たカード）。kind：'k'＝教養と自分のカード／'w'＝英単語／'a'＝AUTODIDACT／なし＝全部
     const end = endOf(dayStr), n = now();
     const pool = liveCards().filter(c => !kind || kind === kindOf(c));
-    const fresh = pool.filter(c => !S.cards[c.id] && c.date < dayStr).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (a.ep || 0) - (b.ep || 0) || (isAd(a) && isAd(b) && a.stage === b.stage ? a.ord - b.ord : 0) || (a.id < b.id ? -1 : 1));
+    const held = heldEps();
+    const fresh = pool.filter(c => !S.cards[c.id] && c.date < dayStr && !(held[c.ep] && /^kyoyo-/.test(c.id))).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || (a.ep || 0) - (b.ep || 0) || (isAd(a) && isAd(b) && a.stage === b.stage ? a.ord - b.ord : 0) || (a.id < b.id ? -1 : 1));
     const due = pool.filter(c => S.cards[c.id] && new Date(S.cards[c.id].due) <= end)
       .map(c => ({ c: c, r: scheduler.get_retrievability(revive(S.cards[c.id]), n, false) }))
       .sort((a, b) => a.r - b.r).map(x => x.c);   // 忘れていそうな順
@@ -836,11 +858,12 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     if (sync.err) return 'Not saved yet (' + sync.err + ').';
     return sync.at ? 'Saved to Google · ' + en(ymd(sync.at)) + ' ' + String(sync.at.getHours()).padStart(2, '0') + ':' + String(sync.at.getMinutes()).padStart(2, '0') : 'Not saved yet.';
   }
-  function share() { return { cards: S.cards, log: S.log, flags: S.flags, mine: S.mine, minedel: S.minedel, skip: S.skip, goro: S.goro, undone: S.undone }; }
+  function share() { return { cards: S.cards, log: S.log, flags: S.flags, mine: S.mine, minedel: S.minedel, skip: S.skip, goro: S.goro, undone: S.undone, heard: S.heard }; }
   // 記録を合わせる（GASの mergeState_ と同じ決まり）
   function mergeState(a, b) {
     a = a || {}; b = b || {};
-    const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {}, undone: {} };
+    const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {}, undone: {}, heard: {} };
+    [a.heard || {}, b.heard || {}].forEach(m => Object.keys(m).forEach(k => { const x = m[k]; if (!out.heard[k] || x.t > out.heard[k].t) out.heard[k] = x; }));
     [a.undone || {}, b.undone || {}].forEach(m => Object.keys(m).forEach(k => { out.undone[k] = Math.max(out.undone[k] || 0, m[k]); }));
     const lr = x => x.last_review ? new Date(x.last_review).toISOString() : '';   // 答えた直後は Date のまま入っているので形をそろえて比べる
     [a.cards || {}, b.cards || {}].forEach(m => Object.keys(m).forEach(id => {
@@ -860,7 +883,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     return out;
   }
   function adopt(m) {   // 合わせた結果を手元に入れる（戻すは手元だけのもの。今日の進み具合は記録から数え直す）
-    S.cards = m.cards; S.log = m.log; S.flags = m.flags; S.mine = m.mine; S.minedel = m.minedel; S.skip = m.skip || {}; S.goro = m.goro || {}; S.undone = m.undone || {}; ensureDay(); save();
+    S.cards = m.cards; S.log = m.log; S.flags = m.flags; S.mine = m.mine; S.minedel = m.minedel; S.skip = m.skip || {}; S.goro = m.goro || {}; S.undone = m.undone || {}; S.heard = m.heard || {}; ensureDay(); save();
   }
   function queuePush() { if (SAMPLE) return; clearTimeout(pushTimer); pushTimer = setTimeout(push, 2500); }
   function push() {
@@ -1098,6 +1121,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     app.innerHTML = header(null) + '<button class="back" data-act="back">← BACK</button>' +
       '<div class="card reader"><div class="tag"><span class="chip">' + esc(FIELD_EN[e.field] || e.field) + '</span><span>EP. ' + e.ep + ' · ' + en(e.date) + '</span></div>' +
       '<div class="q">' + esc(e.title.replace(/^第\d+回\s*/, '').replace(/（[^）]*）$/, '')) + '</div>' + picHtml(e.img, e.credit, e.imgUrl) + listen +
+      (heldEps()[e.ep] && e.date < today() ? '<div class="fix"><button class="btn small" data-act="heard" data-ep="' + e.ep + '" data-v="1">I LISTENED</button><span class="ja">聞いたら押す＝この回の新しいカードが今日から出ます</span></div>' : '') +
       '<div class="script">' + paras + '</div></div>' +
       '<button class="back" data-act="back">← BACK</button><div class="grow"></div>' + footer;
     window.scrollTo(0, 0);
@@ -1419,10 +1443,23 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     return '<div class="filters kinds' + (ns.length > 2 ? ' k3' : '') + '">' + [['all', 'ALL', ns.reduce((a, f) => a + f[2], 0)]].concat(ns).map(f =>
       '<button class="filter' + (kind === f[0] ? ' on' : '') + '" data-act="kind" data-k="' + f[0] + '">' + f[1] + ' ' + f[2] + '</button>').join('') + '</div>';
   }
+  function renderAsk(e, n) {
+    const listen = e.audio ? '<div class="listen"><div class="ans-label first">LISTEN</div><audio controls preload="none" src="' + esc(e.audio) + '"></audio></div>' : '';
+    app.innerHTML = header(null) + '<h1>LISTENED?</h1>' +
+      '<div class="lead">Did you listen to this episode?<span class="ja">この回の配信を聞きましたか？</span></div>' +
+      '<div class="card"><div class="tag"><span class="chip">' + esc(FIELD_EN[e.field] || e.field || 'KYOYO') + '</span><span>EP. ' + e.ep + ' · ' + en(e.date) + '</span></div>' +
+      '<div class="q">' + esc(epName(e)) + '</div>' + listen + '</div>' +
+      '<div class="go"><button class="btn show" data-act="heard" data-ep="' + e.ep + '" data-v="1">YES, I LISTENED</button>' +
+      '<button class="btn heardno" data-act="heard" data-ep="' + e.ep + '" data-v="0">NOT YET</button></div>' +
+      '<div class="morenote">Not yet: its new cards wait, and you will be asked again tomorrow.<span class="ja">まだなら、この回の新しいカードは今日は出しません（明日また聞きます）</span></div>' +
+      (n > 1 ? '<div class="next">' + (n - 1) + ' more ' + (n - 1 === 1 ? 'episode' : 'episodes') + ' to ask.<span class="ja">続けてもう' + (n - 1) + '回分聞きます</span></div>' : '') +
+      undoLink() + '<div class="grow"></div>' + footer;
+  }
   function render() {
     if (!SAMPLE && !getKey()) return renderKey();
     if (tab === 'cards') return renderCards();
     if (tab === 'log') return renderLog();
+    if (!more && !shown && kind !== 'w' && kind !== 'a') { ensureDay(); const ask = askEps(); if (ask.length) return renderAsk(ask[0], ask.length); }   // その日の最初に、聞いていない回を1つずつ聞く
     if (kind !== 'all' && !KINDS.some(f => f[0] !== kind && queue(f[0]).n)) kind = 'all';   // ほかの種類が残っていなければ絞る意味が無い＝ALLに戻す（帯も消える）
     if (more && S.log.length < more.start) more = null;   // MOREを始める前の答えまで戻した＝今日の分に戻る
     const cur = pickCur();
@@ -1591,6 +1628,9 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     const rest = dueOn(today(), 'k').length + dueOn(today(), 'w').length;   // 上限で明日に回した分（AUTODIDACTのまだ始めていない問題は、毎日5問ずつなので数えない）
     let h = header(0) + '<h1>' + (did ? 'DONE.' : 'NO<br>CARDS.') + '</h1>' +
       '<div class="lead">' + (did ? "That's all for today." : 'No cards today.') + '</div>';
+    const sk = skippedEps();   // 今日「まだ」と答えた回。聞いたらここから出せる
+    if (sk.length) h += '<div class="morebox"><div class="ans-label first">NOT LISTENED YET<span class="ja">まだ聞いていない回（新しいカードは聞いてから）</span></div>' +
+      sk.map(e => '<div class="heardrow"><span>EP. ' + e.ep + ' ' + esc(epName(e)) + '</span><button class="btn small" data-act="heard" data-ep="' + e.ep + '" data-v="1">I LISTENED</button></div>').join('') + '</div>';
     if (did) h += '<div class="stats"><div class="stat ok"><div class="n">' + d.ok + '</div><div class="l">GOT IT</div></div>' +
       '<div class="stat"><div class="n">' + d.ng + '</div><div class="l">FORGOT</div></div></div>';
     const td = studyTime()[today()];
@@ -1765,6 +1805,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
       else if (act === 'skip') { setSkip(id, !isSkip(id)); save(); queuePush(); if (filter === 'skip') openId = null; }
       else if (act === 'del') { if (!confirm('Delete this card?')) return; delete S.mine[id]; S.minedel[id] = Date.now(); delete S.cards[id]; delete S.flags[id]; save(); queuePush(); openId = null; }
       else if (act === 'read') { view = { ep: +b.dataset.ep }; }
+      else if (act === 'heard') { setHeard(+b.dataset.ep, b.dataset.v === '1'); }
       else if (act === 'back') { if (history.state && history.state.lf && history.state.v) { history.back(); return; } view = null; }
       else if (act === 'add') { view = { add: true }; }
       else if (act === 'save') {
@@ -1794,6 +1835,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
       if (!voice[v]) { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (er) {} } else spoken = '';   // ONにしたら今のカードを読む
     }
     else if (act === 'more') { more = { kind: b.dataset.k, start: S.log.length, mode: b.dataset.m === 'new' ? 'new' : 'review' }; shown = false; hint = ''; window.scrollTo(0, 0); }
+    else if (act === 'heard') { setHeard(+b.dataset.ep, b.dataset.v === '1'); shown = false; window.scrollTo(0, 0); }
     else if (act === 'moreend') { more = null; window.scrollTo(0, 0); }
     else if (act === 'kind') { kind = b.dataset.k; shown = false; window.scrollTo(0, 0); }
     else if (act === 'skind') { statKind = b.dataset.k; }

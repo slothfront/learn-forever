@@ -217,7 +217,11 @@ function episode_(n) {
 // goro＝「ゴロが欲しい」英単語（2026-12-09）。flags と同じく時刻の新しい方
 function mergeState_(a, b) {
   a = a || {}; b = b || {};
-  const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {}, undone: {} };
+  const out = { cards: {}, log: [], flags: {}, mine: {}, minedel: {}, skip: {}, goro: {}, undone: {}, heard: {} };
+  // heard＝教養の配信を聞いたか（回ごと・2026-12-26）。時刻の新しい方
+  [a.heard || {}, b.heard || {}].forEach(function (m) {
+    Object.keys(m).forEach(function (k) { const x = m[k]; if (!out.heard[k] || x.t > out.heard[k].t) out.heard[k] = x; });
+  });
   // undone＝Undo で取り消した答え（id|時刻|出し直しか）。記録にもカードの覚え具合にも戻さない（2026-12-26）
   [a.undone || {}, b.undone || {}].forEach(function (m) {
     Object.keys(m).forEach(function (k) { out.undone[k] = Math.max(out.undone[k] || 0, m[k]); });
