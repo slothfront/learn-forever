@@ -1,4 +1,4 @@
-/** LEARN FOREVER（世界の教養のカードを覚えるアプリ・旧仮名RECALL）の受け口 v6（2026-12-26・取り消した答え undone）／v5（2026-12-23・AUTODIDACTの4択と語彙 adcards_*.json）／v4（2026-11-29・英単語の絵 wordpic_*.json）
+/** LEARN FOREVER（世界の教養のカードを覚えるアプリ・旧仮名RECALL）の受け口 v7（2026-12-31・まとめづくりを保存のロックの外へ・sum）／v6（2026-12-26・取り消した答え undone）／v5（2026-12-23・AUTODIDACTの4択と語彙 adcards_*.json）／v4（2026-11-29・英単語の絵 wordpic_*.json）
  *  アプリ→このGASへ POST（Content-Type: text/plain）で {action, key, ...} を送る。PRACTICE NOTE と同じ形。
  *  - data  ：Drive「ポッドキャスト/教養音声原稿」の kyoyo_cards_*.json をまとめて返す（絵・音声のURLつき）
  *            ＋ カード1枚ごとの絵（cardpic_*.json＝[{id, img, credit}]。front＝表にも出す印を付けて返す・2026-12-23）
@@ -8,6 +8,8 @@
  *            ＋ 英単語の絵（wordpic_*.json＝[{id, img}]。毎週金曜の定期実行が「絵が欲しい」印の語に作って置く）
  *  - pull  ：Googleに残した復習の記録を返す
  *  - push  ：アプリの記録を受け取り、Googleの記録と合わせて残す（合わせた結果を返す）＋ recall_summary.json を書く
+ *            later:1 が付いていたら、まとめは作らず記録だけ残してすぐ返す（アプリがあとで sum を頼む・2026-12-31）
+ *  - sum   ：Googleに残した記録から recall_summary.json を作り直す（2026-12-31）
  *  合言葉＝スクリプトプロパティ RECALL_KEY（sub-brainには書かない）。記録の置き場＝同じフォルダの recall_state.json */
 const CARDS_FOLDER_ID = '1cAgpo5lPQfu0lfZuruNCpOezdG1yUDjR';   // ポッドキャスト/教養音声原稿
 const AUDIO_FOLDER_ID = '1JMwekcEkAp8zKSHSuUcBdTOBP7SDOtUc';   // ポッドキャスト/教養音声
@@ -31,7 +33,8 @@ function doPost(e) {
     if (req.action === 'ep') return out_(episode_(Number(req.n)));
     if (req.action === 'words') return out_(words_(!!req.pool));
     if (req.action === 'pull') return out_({ ok: true, state: readJson_(STATE_FILE) });
-    if (req.action === 'push') return out_(push_(req.state || {}));
+    if (req.action === 'push') return out_(push_(req.state || {}, !!req.later));
+    if (req.action === 'sum') return out_(sum_());
     return out_({ ok: false, error: 'unknown action' });
   } catch (err) {
     console.error(err);
@@ -258,18 +261,30 @@ function mergeState_(a, b) {
   return out;
 }
 
-function push_(incoming) {
+// 前はロックを持ったまま、まとめ（Driveのカードのファイルを何本も読む＝30秒前後）まで作っていた。続けて答えると次の保存が
+// 20秒の待ちを超えて「ロックのタイムアウト」になった（2026-12-31）。ロックの中は「記録を読む・合わせる・書く」だけにする
+function push_(incoming, later) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  if (!lock.tryLock(25000)) return { ok: false, error: 'busy' };
+  var merged;
   try {
-    const merged = mergeState_(readJson_(STATE_FILE), incoming);
+    merged = mergeState_(readJson_(STATE_FILE), incoming);
     merged.updated = new Date().toISOString();
     writeJson_(STATE_FILE, merged);
-    writeJson_(SUMMARY_FILE, summary_(merged));
-    return { ok: true, state: merged };
   } finally {
     lock.releaseLock();
   }
+  if (!later) { try { sum_(merged); } catch (err) { console.error('sum: ' + err); } }   // まとめが作れなくても、記録は残っている
+  return { ok: true, state: merged };
+}
+
+// まとめを作り直す。作っている間に別の回がもっと新しい記録で書いていたら、古い方で上書きしない
+function sum_(state) {
+  const s = state || readJson_(STATE_FILE);
+  if (!s) return { ok: true };
+  const sm = summary_(s), cur = readJson_(SUMMARY_FILE);
+  if (!cur || String(cur.updated || '') <= String(sm.updated || '')) writeJson_(SUMMARY_FILE, sm);
+  return { ok: true };
 }
 
 // 定期実行が読むまとめ（④・2026-11-28）。朝のブリーフィング（news-check）が Drive の検索の抜粋だけで読めるよう小さく保つ（2,000字まで）。

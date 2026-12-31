@@ -330,6 +330,7 @@ h1 { font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clam
 .cs-yg { background: rgba(31,58,110,.4); }
 .cs-mt { background: var(--blue); }
 .cs-wt { background: radial-gradient(circle, var(--ink) 0 1px, var(--card) 1.5px) 0 0 / 4px 4px; }   /* 順番待ち＝点 */
+.srows .gv { white-space: nowrap; } .gar { font-style: normal; font-weight: 500; color: var(--mute); margin: 0 6px; } .gn { color: var(--mute); font-weight: 500; }
 .srows .num { white-space: nowrap; }   /* 左の説明が長くても数と空きの欄を同じ行に（WAITING） */
 /* 横は画面いっぱい（2026-12-19 本人「画面いっぱい使って」）：幅の上限をなくし、カードを下まで伸ばし、字と絵は入る限り大きく。
    大きさの倍率 --k は fitLand() が画面に収まる一番大きい値を探して決める（短い答えは大きく・長い答えは小さく） */
@@ -886,15 +887,38 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     S.cards = m.cards; S.log = m.log; S.flags = m.flags; S.mine = m.mine; S.minedel = m.minedel; S.skip = m.skip || {}; S.goro = m.goro || {}; S.undone = m.undone || {}; S.heard = m.heard || {}; ensureDay(); save();
   }
   function queuePush() { if (SAMPLE) return; clearTimeout(pushTimer); pushTimer = setTimeout(push, 2500); }
+  // 保存は1本ずつ送る（2026-12-31）。前は答えるたびに重ねて送り、GASの順番待ちが切れて「ロックのタイムアウト」になっていた。
+  // 送っている間に答えた分は、終わってからまとめて1回で送る。画面を閉じるときと、45秒返事が無いときは待たない
+  let pushing = null, pushAt = 0, again = false, retries = 0, sumDue = false, sumTimer = null;
+  const hiddenNow = () => document.visibilityState === 'hidden';
   function push() {
     if (SAMPLE || !getKey()) return Promise.resolve();
-    clearTimeout(pushTimer); sync.busy = true; sync.err = '';
+    clearTimeout(pushTimer); pushTimer = null;
+    if (pushing && !hiddenNow() && Date.now() - pushAt < 45000) { again = true; return pushing; }
+    again = false; pushAt = Date.now();
+    const p = pushOnce().then(() => { if (pushing === p) pushing = null; if (again) return push(); });
+    pushing = p;
+    return p;
+  }
+  function pushOnce() {
+    const later = !hiddenNow();   // 開いている間は記録だけ先に残し、朝のブリーフィング用のまとめは後で頼む（sum）
+    clearTimeout(sumTimer); sync.busy = true; sync.err = '';
     if (tab === 'log') render();
     const sig = () => S.day ? [S.day.ok, S.day.ng, S.day.again.length].join() : '', was = sig();
-    return api('push', { state: share() }).then(r => {
+    return api('push', Object.assign({ state: share() }, later ? { later: 1 } : {})).then(r => {
       sync.busy = false;
-      if (r.ok) { adopt(mergeState(share(), r.state)); sync.at = new Date(); } else sync.err = r.error || 'error';
+      if (r.ok) { adopt(mergeState(share(), r.state)); sync.at = new Date(); retries = 0; if (later) { sumDue = true; queueSum(); } }
+      else {
+        sync.err = r.error || 'error';
+        if (r.error !== 'key' && retries < 3) { retries++; clearTimeout(pushTimer); pushTimer = setTimeout(push, 15000); }   // 混んでいただけなら自分で送り直す
+      }
     }).catch(() => { sync.busy = false; sync.err = 'offline'; }).then(() => { if (tab === 'log' || tab === 'cards' || (tab === 'today' && !shown && sig() !== was)) render(); });
+  }
+  // まとめ（recall_summary.json）は、答えるのが20秒止まったときか、画面を閉じるときに1回だけ作ってもらう
+  function queueSum() { clearTimeout(sumTimer); if (hiddenNow()) sendSum(); else sumTimer = setTimeout(sendSum, 20000); }
+  function sendSum() {
+    clearTimeout(sumTimer); if (!sumDue) return; sumDue = false;
+    api('sum').then(r => { if (!r.ok) sumDue = true; }).catch(() => { sumDue = true; });
   }
   function refreshData() {
     return api('data', { ad: 1 }).then(r => {   // ad:1＝AUTODIDACTのカードを分かるアプリ（古いアプリには渡さない）
@@ -932,7 +956,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     refreshData();
     api('pull').then(r => { if (r.ok && r.state) { adopt(mergeState(share(), r.state)); if (!shown) render(); } }).then(push).catch(() => { sync.err = 'offline'; });
   }
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pushTimer) push(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') return; if (pushTimer || again) push(); else if (!pushing) sendSum(); });
   let hiddenAt = 0;   // 30分はなれて戻ったら、切り替えを ALL に戻す
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
@@ -1374,10 +1398,39 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
       '<div class="hcap"><span><i class="hb"></i>CARDS' + ja2('枚数') + '</span><span><i class="hcum"></i>TOTAL' + ja2('累積（右の目盛り）') + '</span></div>' +
       '<div class="srows"><div class="trow"><span>Median interval' + ja2('復習間隔の中央値') + '</span><span>' + (xs.length ? f.en + '<span class="ja">' + f.ja + '</span>' : '—') + '</span></div></div></div>';
   }
+  // 同じカードの間隔が2週間でどう変わったか（2026-12-31 本人「復習間隔が伸びてる実感がない」）。
+  // 全体の中央値は新しいカードが入るたびに下がるので、2週間前までに始めたカードだけを、そのときの間隔と今の間隔で比べる
+  const GROW_DAYS = 14;
+  function growth() {
+    const d0 = lastDays(GROW_DAYS + 1, today())[0], then = {};
+    S.log.forEach(l => { if (!l.retry && l.days > 0 && dayOf(l.t) <= d0) { const x = then[l.id]; if (!x || l.t > x.t) then[l.id] = { t: l.t, d: l.days }; } });
+    const out = {};
+    statPool().forEach(c => {
+      const s = S.cards[c.id], x = then[c.id]; if (!s || !s.state || !x) return;
+      const o = out[kindOf(c)] = out[kindOf(c)] || { a: [], b: [] };
+      o.a.push(x.d); o.b.push(ivlOf(s));
+    });
+    return { from: d0, kinds: out };
+  }
+  function growHtml() {
+    const g = growth(), ks = [['k', 'KYOYO'], ['a', 'AUTODIDACT'], ['w', 'WORDS']].filter(k => g.kinds[k[0]]);
+    if (!ks.length) return '';
+    const med = v => { const s = v.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+    const nd = v => v + (v === 1 ? ' day' : ' days'), ar = '<i class="gar">→</i>';
+    const [, m, d] = g.from.split('-').map(Number);
+    return '<div class="card grow2w"><div class="ans-label first">SAME CARDS, 2 WEEKS' + ja2('同じカードの間隔の伸び：' + m + '/' + d + 'までに始めたカードだけを、その日と今日で比べる') + '</div>' +
+      ks.map(k => {
+        const o = g.kinds[k[0]], n = o.a.length, up = o.a.filter((x, i) => o.b[i] > x).length, dn = o.a.filter((x, i) => o.b[i] < x).length, mt = v => v.filter(x => x >= MATURE).length;
+        return '<div class="ans-label">' + k[1] + ' <span class="gn">' + n + (n === 1 ? ' card' : ' cards') + '</span></div><div class="srows">' +
+          '<div class="trow"><span>Median interval' + ja2('間隔の中央値') + '</span><span class="gv">' + med(o.a) + ar + nd(med(o.b)) + '</span></div>' +
+          '<div class="trow"><span>21 days or more' + ja2('間隔が21日以上のカード') + '</span><span class="gv">' + mt(o.a) + ar + mt(o.b) + '</span></div>' +
+          '<div class="trow"><span>Longer / same / shorter' + ja2('伸びた・同じ・縮んだカード') + '</span><span class="gv">' + up + ' / ' + (n - up - dn) + ' / ' + dn + '</span></div></div>';
+      }).join('') + '</div>';
+  }
   function statsHtml() {
     const bar = kindsHere().length > 1 ? '<div class="filters kinds sk">' + [['all', 'ALL']].concat(kindsHere()).map(f =>
-      '<button class="filter' + (statKind === f[0] ? ' on' : '') + '" data-act="skind" data-k="' + f[0] + '">' + f[1] + '</button>').join('') + '<span class="ja inl">下の4つの範囲</span></div>' : '';
-    return '<div class="ans-label stitle">STATS' + ja2('Ankiと同じ4つの統計') + '</div>' + bar + calHtml() + dueHtml() + countsHtml() + ivlHtml();
+      '<button class="filter' + (statKind === f[0] ? ' on' : '') + '" data-act="skind" data-k="' + f[0] + '">' + f[1] + '</button>').join('') + '<span class="ja inl">下の統計の範囲</span></div>' : '';
+    return '<div class="ans-label stitle">STATS' + ja2('Ankiと同じ4つの統計と、間隔の伸び') + '</div>' + bar + calHtml() + dueHtml() + countsHtml() + ivlHtml() + growHtml();
   }
 
   // LOGの「今週の時間」：曜日ごとの棒（KYOYO＝青の塗り／WORDS＝枠だけ。色だけで分けない）・週の合計と内訳・前の3週の合計
