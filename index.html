@@ -1660,6 +1660,18 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
   // 出題中の「覚えない」（表でも答えでも）。押すとこのカードを今後出さない＝CARDS の NOT LEARNING から戻せる
   function skipLink() { return '<div class="skipl"><button data-act="skip">NOT LEARNING<span class="ja">覚えない（今後出さない）</span></button></div>'; }
 
+  // 明日増える新しいカード（2026-12-31 本人「最後のページに明日追加される予定の新しいカードの枚数出して」）。
+  // 教養＝まだ始めていないカードで明日出せる分（1日20枚まで・配信を聞いたと答えた場合）／AUTODIDACT＝1日5問まで／
+  // 英単語＝順番待ちから明日入れる語（覚えている語で明日出る分と合わせて POOL_HOLD 語まで・7語まで）
+  function newOn(ds) {
+    const fresh = liveCards().filter(c => !S.cards[c.id] && c.date < ds), end = endOf(ds);
+    const k = Math.min(MAX_PER_DAY, fresh.filter(c => kindOf(c) === 'k').length);
+    const a = Math.min(AD_NEW_PER_DAY, fresh.filter(c => kindOf(c) === 'a').length);
+    let load = 0; WORDS.forEach(w => { const x = S.cards[w.id]; if (x && !isSkip(w.id) && new Date(x.due) <= end) load++; });
+    const wait = WORDS.filter(w => isWaiting(w) && !isSkip(w.id) && (w.poolFrom || '') <= ds).length;
+    const w = Math.max(0, Math.min(POOL_PER_DAY, POOL_HOLD - load, wait));
+    return { k: k, a: a, w: w, n: k + a + w };
+  }
   function renderDone() {
     if (kind !== 'all') {   // 絞った方だけ終わった（もう片方が残っている）
       const rest = KINDS.filter(f => f[0] !== kind).map(f => [f[0], f[1], queue(f[0]).n]).filter(f => f[2]);
@@ -1690,6 +1702,11 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     const pt = poolToday(today());   // 順番待ちの英単語（入れた数／たまっていて休んだ）
     if (pt.added || pt.waiting) h += '<div class="next">' + (pt.added ? 'New words today: ' + pt.added + '.' : 'No new words today: ' + pt.load + ' words were due.') + ' ' + pt.waiting + ' waiting.' +
       '<span class="ja">' + (pt.added ? '今日入れた新しい英単語 ' + pt.added + '語' : '今日はたまっているので新しい英単語はお休み（覚えている語が' + POOL_HOLD + '語以上出た日）') + '・順番待ち ' + pt.waiting + '語</span></div>';
+    const tm = dayNow(); tm.setDate(tm.getDate() + 1);
+    const nw = newOn(ymd(tm)), parts = [];
+    if (nw.k) parts.push('KYOYO ' + nw.k); if (nw.a) parts.push('AUTODIDACT ' + nw.a); if (nw.w) parts.push('WORDS ' + nw.w);
+    h += '<div class="next tomnew">' + (nw.n ? 'New cards tomorrow: ' + nw.n + ' (' + parts.join(' · ') + ').' : 'No new cards tomorrow.') +
+      '<span class="ja">明日増える新しいカード' + (nw.k ? '（教養は配信を聞いたら）' : '') + '</span></div>';
     if (td && Math.round((td.k + td.w + td.a) / 60)) h += '<div class="next">Today: ' + mins(td.k + td.w + td.a) + ' (KYOYO ' + mins(td.k) + (AD.length ? ' · AUTODIDACT ' + mins(td.a) : '') + ' · WORDS ' + mins(td.w) + ').<span class="ja">今日取り組んだ時間</span></div>';
     h += '<div class="next">' + (rest ? rest + (rest === 1 ? ' more card moves' : ' more cards move') + ' to tomorrow.' : (nextDay ? 'Next: ' + nextN + (nextN === 1 ? ' card' : ' cards') + ' on ' + en(nextDay) + '.' : 'New cards appear when the next episode arrives.')) + '</div>' +
       undoLink() + moreButtons() + '<div class="grow"></div>' + footer;
