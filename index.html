@@ -1730,7 +1730,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
       tl = '<span class="tl">' + esc(label.length > 26 ? label.slice(0, 25) + '…' : label) + '</span>';
     toastEl.innerHTML = (moved ? '<span class="tcol">' + head + tl + '</span>' : head + tl) + '<u>Undo</u>';
     toastEl.hidden = false;
-    clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, 1500);
+    clearTimeout(toastTimer); toastTimer = setTimeout(hideToast, ok ? 1500 : 4000);   // FORGOT は長めに出す（間違いに気づいて戻せるように・2027-01-02）
   }
   function skipToast(card) {
     const label = isWord(card) ? card.word : (card.q || '');
@@ -1766,7 +1766,10 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     // 60px以上ほぼ縦に・0.8秒以内。動きは GOT IT／FORGOT のボタン（隠れている）を押したのと同じ
     // 答えが長くて画面に入りきらないときは、まずスクロールで読める＝指で画面が動いた（スクロールした）ときは答えない。端まで来てからのスワイプで答える（2026-12-20）
     if (quick && swipeAnswerOn() && Math.abs(dy) >= 60 && Math.abs(dx) < Math.abs(dy) * 0.6 && Math.abs(window.scrollY - sy) < 3) {
-      const btn = app.querySelector('.actions [data-act="' + (dy < 0 ? 'ok' : 'ng') + '"]') || app.querySelector('.actions [data-act="ng"]'); if (btn) btn.click();   // 4択で外したときは ng だけ
+      const okBtn = app.querySelector('.actions [data-act="ok"]');
+      // FORGOT だけは120px以上引いたとき（2027-01-02 本人「教養正解しても不正解認定されることがある」→A）。解説を読み返そうと少し下へ引いた指で FORGOT にしない
+      if (dy > 0 && okBtn && dy < 120) return;
+      const btn = (dy < 0 && okBtn) || app.querySelector('.actions [data-act="ng"]'); if (btn) btn.click();   // 4択で外したときは ng だけ（上でも下でも60pxで次へ）
       return;
     }
     if (!quick || dx < 80 || Math.abs(dy) > dx * 0.5 || !S.undo || tab !== 'today') return;
