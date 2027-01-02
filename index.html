@@ -1899,9 +1899,11 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
       shown = true; shownAt = Date.now();
       // 英単語の答えを出したら意味（MEANING・英語）を読む（2026-12-07 本人「自動読み上げは例文でなく意味にして」。前は例文を読んでいた）。
       // 例文を先に見たときも、意味はまだ聞いていないので読む。例文は ▶ EXAMPLE を押せば読む
-      if (cur && isWord(cur.card) && cur.card.meaning && voice.en) speak(cur.card.meaning);
-      // ゴロが付いた語は、意味に続けてゴロ（日本語）も読む（2027-01-02 本人「ゴロ作ったやつは裏返したときゴロを読み上げて」）。EN・JA のどちらかが ON なら読む
-      if (cur && isWord(cur.card) && cur.card.goro && (voice.en || voice.ja)) speak(cur.card.goro, 'ja', voice.en && !!cur.card.meaning);
+      // ゴロが付いた語は、先にゴロ（日本語）を読んでから意味を読む（2027-01-02 本人「ゴロ作ったやつは裏返したときゴロを読み上げて」→「ゴロ先に読んで」）。
+      // ゴロは EN・JA のどちらかが ON なら読む。意味は今までどおり EN が ON のとき
+      const gr = cur && isWord(cur.card) && cur.card.goro && (voice.en || voice.ja);
+      if (gr) speak(cur.card.goro, 'ja');
+      if (cur && isWord(cur.card) && cur.card.meaning && voice.en) speak(cur.card.meaning, '', !!gr);
     }
     else if (act === 'hint' && cur) { hint = hintKey(cur); if (voice.en) speak(cur.card.example); }
     else if (act === 'voice') {
