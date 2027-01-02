@@ -1583,7 +1583,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
       (c.goro ? '<div class="wgoro"><span class="glbl">GORO</span>' + esc(c.goro) + '</div>' : '') +
       picHtml(c.img, c.credit, c.imgUrl) +
       (c.example ? '<div class="wex">' + esc(c.example) + (c.exja ? '<span class="wexja">' + esc(c.exja) + '</span>' : '') + '</div>' : '') +
-      '<div class="item-acts">' + sayBtn('w:' + c.id, 'WORD') + (c.meaning ? sayBtn('m:' + c.id, 'MEANING') : '') + (c.example ? sayBtn('e:' + c.id, 'EXAMPLE') : '') + '</div>';
+      '<div class="item-acts">' + sayBtn('w:' + c.id, 'WORD') + (c.meaning ? sayBtn('m:' + c.id, 'MEANING') : '') + (c.example ? sayBtn('e:' + c.id, 'EXAMPLE') : '') + (c.goro ? sayBtn('g:' + c.id, 'GORO') : '') + '</div>';
   }
   // 英単語の表で例文を見る（2026-12-02 本人「わからない問題は例文を見て意味を考えたい。日本語の意味を知る前に」→ H1＝表にボタン・R1・J1。R1（思い出せた＝Hard）は2026-12-04にE1＝忘れた扱いへ）。
   // 押すと例文だけが出て読み上げる。意味・訳語は SHOW ANSWER まで隠れたまま。分かる語は押さずにそのまま答えへ
@@ -1644,10 +1644,10 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     return '<div class="voices">' + [['en', 'EN<span class="vw"> VOICE</span>'], ['ja', 'JA<span class="vw"> VOICE</span>']].map(f =>
       '<button class="vbtn' + (voice[f[0]] ? ' on' : '') + '" data-act="voice" data-v="' + f[0] + '">' + f[1] + ' <b>' + (voice[f[0]] ? 'ON' : 'OFF') + '</b></button>').join('') + '</div>';
   }
-  function speak(text, lang) {
+  function speak(text, lang, keep) {   // keep＝前の読み上げを止めずに後ろへつなぐ（意味のあとにゴロ）
     try {
       const ss = window.speechSynthesis; if (!ss || !text) return;
-      ss.cancel();
+      if (!keep) ss.cancel();
       const u = new SpeechSynthesisUtterance(text), ja = lang === 'ja';
       u.lang = ja ? 'ja-JP' : 'en-US'; u.rate = ja ? 1 : 0.9;
       const v = ja ? ss.getVoices().find(x => /^ja/i.test(x.lang))
@@ -1656,6 +1656,8 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
       ss.speak(u);
     } catch (e) {}
   }
+  // 次のカードへ進んだら読み上げを止める（2027-01-02 本人「次のカードに進んだら読み上げストップして」）。答える・覚えない・Undo・切り替え・MOREの出入り
+  function stopSpeak() { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {} }
   function undoLink() { return S.undo ? '<div class="undo"><button data-act="undo">Undo</button></div>' : ''; }
   // 出題中の「覚えない」（表でも答えでも）。押すとこのカードを今後出さない＝CARDS の NOT LEARNING から戻せる
   function skipLink() { return '<div class="skipl"><button data-act="skip">NOT LEARNING<span class="ja">覚えない（今後出さない）</span></button></div>'; }
@@ -1741,7 +1743,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
   function hideToast() { toastEl.hidden = true; clearTimeout(toastTimer); }
   toastEl.addEventListener('click', function () {
     hideToast();
-    if (S.undo && S.undo.id === toastFor) { undo(); shown = false; hint = ''; render(); }
+    if (S.undo && S.undo.id === toastFor) { undo(); stopSpeak(); shown = false; hint = ''; render(); }
   });
 
   // 左から右へスワイプで Undo（2026-12-11 本人「左から右にスワイプしたらundo」）。TODAYの画面だけ（カード・DONE・MORE）。
@@ -1769,7 +1771,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     }
     if (!quick || dx < 80 || Math.abs(dy) > dx * 0.5 || !S.undo || tab !== 'today') return;
     const id = S.undo.id, c = byId(id);
-    undo(); shown = false; hint = ''; spoken = ''; render(); window.scrollTo(0, 0);
+    undo(); stopSpeak(); shown = false; hint = ''; spoken = ''; render(); window.scrollTo(0, 0);
     try { if (navigator.vibrate) navigator.vibrate(20); } catch (er) {}
     const label = c ? (isWord(c) ? c.word : (c.q || '')) : '';
     toastFor = null; toastEl.className = 'toast ng';
@@ -1854,7 +1856,8 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     if (!b) { const z = zoneAct(e); if (!z) return; b = { dataset: { act: z } }; }
     if (b.dataset.act === 'say') {
       const [k, id] = [b.dataset.say.slice(0, 1), b.dataset.say.slice(2)], w = byId(id);
-      if (w) speak(k === 'e' ? w.example : k === 'm' ? w.meaning : w.word);   // m＝MEANING（英語の意味・2026-11-29 本人「MEANINGも読み上げられるようにして」）
+      if (w && k === 'g') speak(w.goro, 'ja');   // ▶ GORO（2027-01-02）
+      else if (w) speak(k === 'e' ? w.example : k === 'm' ? w.meaning : w.word);   // m＝MEANING（英語の意味・2026-11-29 本人「MEANINGも読み上げられるようにして」）
       return;
     }
     if (b.dataset.act === 'setkey') {
@@ -1897,6 +1900,8 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
       // 英単語の答えを出したら意味（MEANING・英語）を読む（2026-12-07 本人「自動読み上げは例文でなく意味にして」。前は例文を読んでいた）。
       // 例文を先に見たときも、意味はまだ聞いていないので読む。例文は ▶ EXAMPLE を押せば読む
       if (cur && isWord(cur.card) && cur.card.meaning && voice.en) speak(cur.card.meaning);
+      // ゴロが付いた語は、意味に続けてゴロ（日本語）も読む（2027-01-02 本人「ゴロ作ったやつは裏返したときゴロを読み上げて」）。EN・JA のどちらかが ON なら読む
+      if (cur && isWord(cur.card) && cur.card.goro && (voice.en || voice.ja)) speak(cur.card.goro, 'ja', voice.en && !!cur.card.meaning);
     }
     else if (act === 'hint' && cur) { hint = hintKey(cur); if (voice.en) speak(cur.card.example); }
     else if (act === 'voice') {
@@ -1904,10 +1909,10 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
       try { localStorage.setItem(VOICE_STORE, JSON.stringify(voice)); } catch (er) {}
       if (!voice[v]) { try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (er) {} } else spoken = '';   // ONにしたら今のカードを読む
     }
-    else if (act === 'more') { more = { kind: b.dataset.k, start: S.log.length, mode: b.dataset.m === 'new' ? 'new' : 'review' }; shown = false; hint = ''; window.scrollTo(0, 0); }
+    else if (act === 'more') { stopSpeak(); more = { kind: b.dataset.k, start: S.log.length, mode: b.dataset.m === 'new' ? 'new' : 'review' }; shown = false; hint = ''; window.scrollTo(0, 0); }
     else if (act === 'heard') { setHeard(+b.dataset.ep, b.dataset.v === '1'); shown = false; window.scrollTo(0, 0); }
-    else if (act === 'moreend') { more = null; window.scrollTo(0, 0); }
-    else if (act === 'kind') { kind = b.dataset.k; shown = false; window.scrollTo(0, 0); }
+    else if (act === 'moreend') { stopSpeak(); more = null; window.scrollTo(0, 0); }
+    else if (act === 'kind') { stopSpeak(); kind = b.dataset.k; shown = false; window.scrollTo(0, 0); }
     else if (act === 'skind') { statKind = b.dataset.k; }
     else if (act === 'calday') { calSel = calSel === b.dataset.d ? '' : b.dataset.d; }
     else if (act === 'drange') { dueRange = b.dataset.k; }
@@ -1919,6 +1924,7 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
       if (cur.practice) practiceAnswer(cur.card, ok);
       else if (cur.fresh && isWaiting(cur.card)) { introWord(cur.card); answer(cur.card, ok, false, false, ex); S.undo.prev = null; save(); }   // Undo で順番待ちに戻す
       else answer(cur.card, ok, cur.retry, false, ex);
+      stopSpeak();
       shown = false; hint = ''; spoken = ''; window.scrollTo(0, 0);
       const st = !cur.retry && !cur.practice && S.cards[cur.card.id];
       const moved = !ok && cur.retry && !cur.practice && S.day.again.indexOf(cur.card.id) < 0 ? gotItDays(cur) : null;   // 上限まで出し直した＝次の日へ
@@ -1929,11 +1935,11 @@ button.opt { cursor: pointer; } button.opt:active { background: var(--ink); colo
     else if (act === 'skip' && cur) {
       const id = cur.card.id;
       S.undo = { skip: 1, id: id, was: S.skip[id] ? Object.assign({}, S.skip[id]) : null, before: S.undo };
-      setSkip(id, true); save(); queuePush();
+      setSkip(id, true); save(); queuePush(); stopSpeak();
       shown = false; hint = ''; spoken = ''; window.scrollTo(0, 0);
       skipToast(cur.card);
     }
-    else if (act === 'undo') { undo(); shown = false; hint = ''; hideToast(); }
+    else if (act === 'undo') { undo(); stopSpeak(); shown = false; hint = ''; hideToast(); }
     else if (act === 'nextday') { S.sim = (S.sim || 0) + 1; save(); shown = false; }
     else if (act === 'reset') { if (confirm('Erase the sample records and start over?')) { localStorage.removeItem(KEY); pin = null; S = load(); seedWords(); shown = false; } }
     render();
